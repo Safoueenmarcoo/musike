@@ -12,6 +12,8 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { AlbumGrid, PlaylistGrid } from "../components/AlbumTiles";
+import { SpotifyResult } from "../components/SpotifyResult";
+import { looksLikeSpotify } from "../hooks/useSpotify";
 import { Artwork } from "../components/Artwork";
 import { GenrePanel } from "../components/GenrePanel";
 import { EmptyState, PageHeader } from "../components/Page";
@@ -82,7 +84,9 @@ export default function Search() {
   const isMd = useMediaQuery(MD);
   const playTrack = usePlayer((s) => s.playTrack);
 
-  const linkId = videoIdFromUrl(text);
+  // A pasted Spotify link takes the place of the search, like a YouTube link.
+  const spotify = looksLikeSpotify(text) ? text.trim() : null;
+  const linkId = videoIdFromUrl(text) ?? (spotify ? "spotify" : null);
   // "a, b, c" probably means three songs; offer to search each one (titles can have commas, so only offer).
   const listTerms = linkId || !text.includes(",") ? [] : parseList(text);
 
@@ -157,7 +161,7 @@ export default function Search() {
   }, [text, linkId]);
 
   useEffect(() => {
-    if (!linkId) return setLinkTrack(null);
+    if (!linkId || spotify) return setLinkTrack(null);
     const ctrl = new AbortController();
     setLinkTrack("loading");
     api
@@ -316,7 +320,9 @@ export default function Search() {
       </div>
 
       <div className="mt-4 px-2 md:px-3">
-        {linkId && (
+        {spotify && <SpotifyResult link={spotify} />}
+
+        {linkId && !spotify && (
           <div className="px-2 md:px-3">
             {linkTrack === "loading" && <TrackListSkeleton rows={1} />}
             {linkTrack && linkTrack !== "loading" && linkTrack !== "error" && (

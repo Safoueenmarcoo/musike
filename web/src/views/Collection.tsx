@@ -51,10 +51,10 @@ export default function Collection({ kind }: Props) {
   const playlist = kind === "playlist" ? lib.playlists.find((p) => p.id === id) : undefined;
   const tracks: Track[] = kind === "favorites" ? lib.favorites : kind === "history" ? lib.history : playlist?.tracks ?? [];
   const name = kind === "favorites" ? t.nav.favorites : kind === "history" ? t.nav.recentlyPlayed : playlist?.name ?? "";
-  const shown = useMemo(() => arrange(tracks, sort, query), [tracks, sort, query]);
-  const moveInPlaylist = lib.moveInPlaylist;
-  // Dragging only makes sense in the playlist's own order, with every song showing.
-  const canReorder = kind === "playlist" && !!playlist && sort === "custom" && !query.trim() && tracks.length > 1;
+  const shown = useMemo(() => arrange(tracks, sort, query, kind), [tracks, sort, query, kind]);
+  // Dragging only makes sense in the list's own order, with every song showing.
+  const canReorder = (kind === "favorites" || (kind === "playlist" && !!playlist)) && sort === "custom" && !query.trim() && tracks.length > 1;
+  const move = (from: number, to: number) => void (kind === "favorites" ? lib.moveInFavorites(from, to) : lib.moveInPlaylist(playlist!.id, from, to));
   const label =
     kind === "playlist" ? t.collection.labelPlaylist : kind === "favorites" ? t.collection.labelFavorites : t.collection.labelHistory;
 
@@ -186,7 +186,7 @@ export default function Collection({ kind }: Props) {
             tracks={shown}
             playlistId={playlist?.id}
             showAlbum
-            onMove={canReorder ? (from, to) => void moveInPlaylist(playlist!.id, from, to) : undefined}
+            onMove={canReorder ? move : undefined}
           />
         ) : (
           <EmptyState

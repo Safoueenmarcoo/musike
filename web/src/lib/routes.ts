@@ -8,6 +8,8 @@ export const paths = {
   album: (id: string) => `/search/album/${id}`,
   /** A YouTube playlist; `playlist` below is one of the library's. */
   youtubePlaylist: (id: string) => `/search/playlist/${id}`,
+  /** A Spotify album, playlist or artist from a pasted link. */
+  spotify: (kind: string, id: string) => `/search/spotify/${kind}/${id}`,
   library: "/library",
   favorites: "/favorites",
   history: "/history",

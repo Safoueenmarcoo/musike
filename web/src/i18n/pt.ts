@@ -103,7 +103,7 @@ export const pt: Messages = {
       album: "Álbum",
       duration: "Duração",
     },
-    ownOrder: { playlist: "Ordem personalizada", favorites: "Data de inclusão", history: "Tocadas recentemente" },
+    ownOrder: { playlist: "Ordem personalizada", favorites: "Ordem personalizada", history: "Tocadas recentemente" },
     noMatch: (query) => `Nada aqui corresponde a "${query}"`,
     noMatchBody: "Tente outra palavra: títulos, artistas e álbuns entram na busca.",
   },
@@ -254,7 +254,7 @@ export const pt: Messages = {
     clearRecent: "Limpar",
     idleTitle: "O que vai tocar hoje?",
     idleBody:
-      "Busque por música, artista, álbum ou playlist. Para clipes e ao vivo, use a aba Vídeos. Também dá para colar um link do YouTube.",
+      "Busque por música, artista, álbum ou playlist. Para clipes e ao vivo, use a aba Vídeos. Também dá para colar um link do YouTube ou do Spotify (música, álbum, playlist ou artista).",
     exploreGenres: "Explorar por gênero",
     albums: "Álbuns",
     playlists: "Playlists",
@@ -325,6 +325,25 @@ export const pt: Messages = {
     openPlaylist: "Abrir playlist",
     noTracks: "Nenhuma faixa para tocar",
     noTracksBody: "O YouTube Music não oferece as faixas deste álbum aqui.",
+  },
+
+  spotify: {
+    label: "Link do Spotify",
+    kind: { track: "Música do Spotify", album: "Álbum do Spotify", playlist: "Playlist do Spotify", artist: "Mais tocadas do artista no Spotify" },
+    topSongs: (name) => `${name}: mais tocadas`,
+    songs: (n) => `${n} ${n === 1 ? "música" : "músicas"}`,
+    finding: (done, total) => `Procurando as músicas no YouTube… ${done} de ${total}`,
+    foundOf: (found, total) => (found === total ? `${total} ${total === 1 ? "música" : "músicas"}` : `${found} de ${total} músicas encontradas no YouTube`),
+    open: "Abrir",
+    looking: (title) => `Procurando "${title}" no YouTube…`,
+    notOnYouTube: (title, artist) => `Não achei "${title}" de ${artist} no YouTube`,
+    notOnYouTubeBody: "Tente buscar pelo nome: o YouTube pode ter com outro título.",
+    searchByName: "Buscar pelo nome",
+    missingTitle: (n) => `Não encontradas no YouTube (${n})`,
+    missingBody: "Busque estas pelo nome: o YouTube pode ter com outro título.",
+    openFailed: "Não deu para abrir este link do Spotify",
+    waitForAll: "Espere até todas as músicas serem procuradas",
+    limit: "O Spotify compartilha até 100 músicas de uma playlist assim.",
   },
 
   youtubePlaylist: {

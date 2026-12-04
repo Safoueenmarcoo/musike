@@ -7,7 +7,8 @@ import { IconButton, PlayDisc } from "../components/IconButton";
 import { BackButton, EmptyState, PageHeader } from "../components/Page";
 import { SelectableTrackList } from "../components/Selection";
 import { TrackListSkeleton } from "../components/TrackList";
-import { useRemote } from "../hooks/useRemote";
+import { useRemote, type Remote } from "../hooks/useRemote";
+import { asAlbumPage, missingSongs, spotifyLink, useSpotify } from "../hooks/useSpotify";
 import { useI18n, useT } from "../i18n";
 import { api, capabilities } from "../lib/api";
 import { shuffled } from "../lib/format";
@@ -20,15 +21,34 @@ import { useLibrary } from "../stores/library";
 
 /**
  * An album, its tracks in their original order: play it whole, shuffle it, save it or pick from it. A YouTube
- * playlist (`source="playlist"`) opens here too; its Download saves it to the library and keeps that copy downloaded.
+ * playlist (`source="playlist"`) opens here too, and so does a pasted Spotify link (`source="spotify"`), its songs
+ * found on YouTube as the page loads. For both, Download saves it to the library and keeps that copy downloaded.
  */
-export default function Album({ source = "album" }: { source?: "album" | "playlist" }) {
-  const { id = "" } = useParams();
+export default function Album({ source = "album" }: { source?: "album" | "playlist" | "spotify" }) {
+  const { id = "", kind: spotifyKind = "" } = useParams();
   const location = useLocation();
   const lang = useI18n((s) => s.lang);
   const t = useT();
-  const isPlaylist = source === "playlist";
-  const page = useRemote<AlbumPage>(`${source}:${lang}:${id}`, (signal) => (isPlaylist ? api.youtubePlaylist(id, signal) : api.album(id, signal)));
+  const isSpotify = source === "spotify";
+  // Saved to the library and kept downloaded as a copy, rather than downloaded song by song.
+  const isPlaylist = source === "playlist" || isSpotify;
+  const remote = useRemote<AlbumPage>(
+    `${source}:${lang}:${id}`,
+    (signal) => (source === "playlist" ? api.youtubePlaylist(id, signal) : api.album(id, signal)),
+    !isSpotify,
+  );
+  const spotify = useSpotify(isSpotify ? spotifyLink(spotifyKind, id) : null);
+  const spotifyPage = isSpotify ? asAlbumPage(spotify) : null;
+  const page: Remote<AlbumPage> & { retry: () => void } = !isSpotify
+    ? remote
+    : spotify.status === "error" && !spotifyPage
+      ? { status: "error", message: spotify.message ?? "", retry: spotify.retry }
+      : spotifyPage
+        ? { status: "ok", data: spotifyPage, retry: spotify.retry }
+        : { status: "loading", retry: spotify.retry };
+  // Spotify songs are still being looked for on YouTube: saving now would leave some out.
+  const pending = isSpotify && !spotify.done;
+  const missing = isSpotify ? missingSongs(spotify) : [];
   const playList = usePlayer((s) => s.playList);
   const toggle = usePlayer((s) => s.toggle);
   const queue = usePlayer((s) => s.queue);
@@ -111,7 +131,8 @@ export default function Album({ source = "album" }: { source?: "album" | "playli
           ) : (
             <button
               type="button"
-              disabled={saving}
+              disabled={saving || pending}
+              title={pending ? t.spotify.waitForAll : undefined}
               onClick={() => void save()}
               className="ml-1 flex h-11 items-center gap-2 rounded-full bg-surface-3 px-4 text-sm font-medium transition-transform hover:bg-surface-4 active:scale-[0.97] disabled:opacity-60"
             >
@@ -126,8 +147,8 @@ export default function Album({ source = "album" }: { source?: "album" | "playli
             capabilities.downloads && (
               <button
                 type="button"
-                disabled={keeping}
-                title={t.youtubePlaylist.downloadHint}
+                disabled={keeping || pending}
+                title={pending ? t.spotify.waitForAll : t.youtubePlaylist.downloadHint}
                 onClick={async () => {
                   setKeeping(true);
                   await saveAndDownload({ ...album, title });
@@ -147,7 +168,7 @@ export default function Album({ source = "album" }: { source?: "album" | "playli
       {page.status === "error" && (
         <EmptyState
           icon={<WarningCircleIcon size={28} />}
-          title={isPlaylist ? t.youtubePlaylist.openFailed : t.album.openFailed}
+          title={isSpotify ? t.spotify.openFailed : isPlaylist ? t.youtubePlaylist.openFailed : t.album.openFailed}
           body={page.message}
           action={
             <button
@@ -164,9 +185,36 @@ export default function Album({ source = "album" }: { source?: "album" | "playli
       {album &&
         (tracks.length ? (
           <SelectableTrackList key={id} tracks={tracks} numbered />
+        ) : pending ? (
+          <TrackListSkeleton rows={4} />
         ) : (
           <EmptyState icon={<MusicNotesIcon size={28} />} title={t.album.noTracks} body={isPlaylist ? t.youtubePlaylist.noTracksBody : t.album.noTracksBody} />
         ))}
+
+      {pending && tracks.length > 0 && <TrackListSkeleton rows={2} />}
+
+      {missing.length > 0 && (
+        <details className="mx-4 mt-6 rounded-[16px] bg-surface-1 p-4 ring-1 ring-line md:mx-6">
+          <summary className="cursor-pointer text-sm font-medium">{t.spotify.missingTitle(missing.length)}</summary>
+          <p className="mt-1 text-xs text-fg-2">{t.spotify.missingBody}</p>
+          <ul className="mt-3 flex flex-col gap-1">
+            {missing.map((m, i) => (
+              <li key={`${m.title}-${i}`}>
+                <Link
+                  to={`${paths.search}?q=${encodeURIComponent(`${m.artist.split(",")[0]} ${m.title}`)}`}
+                  className="flex items-baseline gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-surface-3"
+                >
+                  <span className="truncate font-medium">{m.title}</span>
+                  <span className="truncate text-xs text-fg-2">{m.artist}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {isSpotify && spotify.done && (spotify.entity?.songs.length ?? 0) >= 100 && (
+        <p className="mx-4 mt-4 text-xs text-fg-3 md:mx-6">{t.spotify.limit}</p>
+      )}
     </div>
   );
 }

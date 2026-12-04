@@ -102,6 +102,14 @@ export async function addFavorites(tracks: Track[]): Promise<Track[]> {
   return lib.favorites;
 }
 
+/** Favorites in the order of `ids`; ones it doesn't name keep their place after (see reorderPlaylist). */
+export async function reorderFavorites(ids: string[]): Promise<Track[]> {
+  const lib = await load();
+  lib.favorites = inOrder(lib.favorites, ids);
+  await persist();
+  return lib.favorites;
+}
+
 export async function removeFavorite(id: string): Promise<Track[]> {
   const lib = await load();
   lib.favorites = lib.favorites.filter((t) => t.id !== id);
@@ -158,14 +166,9 @@ export async function addToPlaylist(pid: string, tracks: Track | Track[]): Promi
   return p;
 }
 
-/**
- * Puts a playlist's songs in the order of `ids`. Songs `ids` doesn't name keep their place after the ones it does (a
- * song added meanwhile on another device isn't lost); ids that aren't in the playlist are ignored.
- */
-export async function reorderPlaylist(pid: string, ids: string[]): Promise<Playlist> {
-  const lib = await load();
-  const p = findPlaylist(lib, pid);
-  const byId = new Map(p.tracks.map((t) => [t.id, t]));
+/** `tracks` in the order of `ids`, then the ones `ids` doesn't name, as they were. Unknown ids are ignored. */
+function inOrder(tracks: Track[], ids: string[]): Track[] {
+  const byId = new Map(tracks.map((t) => [t.id, t]));
   const ordered: Track[] = [];
   for (const id of ids) {
     const t = byId.get(id);
@@ -174,7 +177,17 @@ export async function reorderPlaylist(pid: string, ids: string[]): Promise<Playl
       byId.delete(id);
     }
   }
-  p.tracks = [...ordered, ...p.tracks.filter((t) => byId.has(t.id))];
+  return [...ordered, ...tracks.filter((t) => byId.has(t.id))];
+}
+
+/**
+ * Puts a playlist's songs in the order of `ids`. Songs `ids` doesn't name keep their place after the ones it does (a
+ * song added meanwhile on another device isn't lost); ids that aren't in the playlist are ignored.
+ */
+export async function reorderPlaylist(pid: string, ids: string[]): Promise<Playlist> {
+  const lib = await load();
+  const p = findPlaylist(lib, pid);
+  p.tracks = inOrder(p.tracks, ids);
   p.updatedAt = Date.now();
   await persist();
   return p;

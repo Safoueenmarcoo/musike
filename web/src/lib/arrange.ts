@@ -7,8 +7,8 @@ export type CollectionKind = "playlist" | "favorites" | "history";
 /** The sorts each collection offers; the first is its own order. */
 export const SORTS: Record<CollectionKind, SortKey[]> = {
   playlist: ["custom", "added", "title", "artist", "album", "duration"],
-  // Favorites are kept newest first, and history most recent first: their own order already is "date added".
-  favorites: ["custom", "title", "artist", "album", "duration"],
+  // Favorites start newest first and can be dragged into any order; history is most recent first.
+  favorites: ["custom", "added", "title", "artist", "album", "duration"],
   history: ["custom", "title", "artist", "album", "duration"],
 };
 
@@ -26,7 +26,7 @@ export function matches(track: Track, query: string): boolean {
 const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
 
 /** The songs to show: filtered by `query`, in the order `sort` asks for. The input isn't changed. */
-export function arrange(tracks: Track[], sort: SortKey, query: string): Track[] {
+export function arrange(tracks: Track[], sort: SortKey, query: string, kind: CollectionKind = "playlist"): Track[] {
   const indexed = tracks.map((track, i) => ({ track, i })).filter(({ track }) => matches(track, query));
   const text = (a: string | undefined, b: string | undefined) => {
     // Empty values (no album) go last.
@@ -35,8 +35,8 @@ export function arrange(tracks: Track[], sort: SortKey, query: string): Track[] 
   };
   switch (sort) {
     case "added":
-      // Newest first. Songs saved before dates were kept count as oldest, in the order they were added.
-      indexed.sort((a, b) => (b.track.addedAt ?? 0) - (a.track.addedAt ?? 0) || b.i - a.i);
+      // Newest first. Songs saved before dates were kept count as oldest, keeping their order.
+      indexed.sort((a, b) => (b.track.addedAt ?? 0) - (a.track.addedAt ?? 0) || (kind === "favorites" ? a.i - b.i : b.i - a.i));
       break;
     case "title":
       indexed.sort((a, b) => text(a.track.title, b.track.title) || a.i - b.i);

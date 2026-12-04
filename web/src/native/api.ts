@@ -14,6 +14,7 @@ import {
   searchAlbums,
   searchPlaylists,
 } from "../../../server/src/browse";
+import { cleanSong, findAllOnYouTube, isShortLink, parseSpotifyLink, resolveShortLink, spotifyEntity } from "../../../server/src/spotify";
 import * as downloads from "../../../server/src/downloads";
 import { msg, tr, type MsgKey } from "../../../server/src/i18n";
 import * as library from "../../../server/src/library";
@@ -130,6 +131,19 @@ export const api: MusikeApi = {
       if (!PLAYLIST_ID.test(id)) throw fail(400, "invalidPlaylist");
       return playlistPage(id, getLang());
     }, signal),
+  spotify: (link, signal) =>
+    call(async () => {
+      const text = String(link).slice(0, 500);
+      const ref = parseSpotifyLink(text) ?? (isShortLink(text) ? await resolveShortLink(text).catch(() => null) : null);
+      if (!ref) throw fail(400, "spotifyBadLink");
+      try {
+        return await spotifyEntity(ref);
+      } catch (e) {
+        throw fail((e as { status?: number }).status === 404 ? 404 : 502, (e as { status?: number }).status === 404 ? "spotifyNotFound" : "spotifyUnavailable");
+      }
+    }, signal),
+  spotifyMatch: (songs, signal) =>
+    call(() => findAllOnYouTube(songs.slice(0, 10).map(cleanSong).filter((s): s is NonNullable<typeof s> => !!s), getLang()), signal),
   searchPlaylists: (q, signal) => call(() => searchPlaylists(q.trim().slice(0, 200), getLang()), signal),
   videoFor: (t) => call(() => findVideoFor(t.id, t.title, t.artist, t.duration)),
   prepare: (id, signal) =>
@@ -152,6 +166,7 @@ export const api: MusikeApi = {
   deletePlaylist: (id) => call(() => library.deletePlaylist(id)),
   addToPlaylist: (id, t) => call(() => library.addToPlaylist(id, Array.isArray(t) ? tracks(t) : library.sanitizeTrack(t))),
   removeFromPlaylist: (id, trackId) => call(() => library.removeFromPlaylist(id, trackId)),
+  reorderFavorites: (ids) => call(() => library.reorderFavorites(ids.filter((x) => typeof x === "string").slice(0, 20000))),
   reorderPlaylist: (id, ids) => call(() => library.reorderPlaylist(id, ids.filter((x) => typeof x === "string").slice(0, 5000))),
   importLibrary: (backup, mode) =>
     call(async () => {

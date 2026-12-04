@@ -101,6 +101,24 @@ export interface AlbumCard {
   art: string;
 }
 
+/** A song as Spotify lists it (from a pasted link); played from YouTube once found there. */
+export interface SpotifySong {
+  title: string;
+  artist: string;
+  album?: string;
+  duration: number;
+}
+
+/** What a pasted Spotify link points at. */
+export interface SpotifyEntity {
+  kind: "track" | "album" | "playlist" | "artist";
+  id: string;
+  title: string;
+  subtitle: string;
+  cover: string;
+  songs: SpotifySong[];
+}
+
 /** A YouTube playlist as a cover in search results. */
 export interface PlaylistCard {
   id: string;

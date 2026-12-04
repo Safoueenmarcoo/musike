@@ -81,7 +81,8 @@ Musike started from the idea behind the old Discord music bots: a server that fe
 **Library**
 - Playlists, Favorites and recently played history
 - **Search inside a list** and **sort** it by title, artist, album, duration or date added (each playlist remembers its sort)
-- **Drag songs** into a new order in a playlist (mouse, finger or keyboard); the new order syncs
+- **Drag songs** into a new order in a playlist or in Favorites (mouse, finger or keyboard); the new order syncs
+- **Spotify links:** paste a Spotify song, album, playlist or artist link in search. Musike reads it from Spotify's public embed page (no account needed) and finds each song on YouTube by title, artist and length, then you can play it, save it or download it like any playlist. Spotify shares up to 100 songs of a playlist this way; songs YouTube doesn't have are listed so you can search for them by name
 - Select many tracks at once to play, favorite or add to a playlist
 - **Backup to a file** to move everything to another Musike: merge or replace, with a preview before importing
 
@@ -458,6 +459,9 @@ Every route answers JSON. Errors look like `{ "error": "message", "code"?: "tool
 | `PATCH` / `DELETE` | `/api/playlists/:pid` | Renames / deletes |
 | `POST` / `DELETE` | `/api/playlists/:pid/tracks[/:id]` | Adds (one track or `{ tracks }`) / removes a track |
 | `PUT` | `/api/playlists/:pid/order` | Puts the songs in a new order (`{ ids }`) |
+| `PUT` | `/api/favorites/order` | Puts Favorites in a new order (`{ ids }`) |
+| `GET` | `/api/spotify?link=` | What a Spotify link points at: title, cover and songs (up to 100) |
+| `POST` | `/api/spotify/match` | Finds Spotify songs on YouTube Music (`{ songs }`, 10 at a time; `null` where nothing fits) |
 | `POST` | `/api/library/import` | Imports a backup (`{ backup, mode: "merge" \| "replace" }`) |
 | `GET` | `/api/downloads` | Downloaded songs, downloads under way and the space used |
 | `POST` | `/api/downloads` | Queues tracks for download (`{ tracks }`) |

@@ -109,7 +109,7 @@ export const en = {
       album: "Album",
       duration: "Duration",
     },
-    ownOrder: { playlist: "Custom order", favorites: "Date added", history: "Recently played" },
+    ownOrder: { playlist: "Custom order", favorites: "Custom order", history: "Recently played" },
     noMatch: (query: string) => `Nothing here matches "${query}"`,
     noMatchBody: "Try another word: titles, artists and albums are searched.",
   },
@@ -260,7 +260,7 @@ export const en = {
     clearRecent: "Clear",
     idleTitle: "What's playing today?",
     idleBody:
-      "Search for a song, artist, album or playlist. For music videos and live performances, use the Videos tab. You can also paste a YouTube link.",
+      "Search for a song, artist, album or playlist. For music videos and live performances, use the Videos tab. You can also paste a YouTube or Spotify link (a song, album, playlist or artist).",
     exploreGenres: "Browse by genre",
     albums: "Albums",
     playlists: "Playlists",
@@ -331,6 +331,25 @@ export const en = {
     openPlaylist: "Open playlist",
     noTracks: "No playable tracks",
     noTracksBody: "YouTube Music doesn't offer this album's tracks here.",
+  },
+
+  spotify: {
+    label: "Spotify link",
+    kind: { track: "Song from Spotify", album: "Album from Spotify", playlist: "Playlist from Spotify", artist: "Artist's top songs on Spotify" },
+    topSongs: (name: string) => `${name}: top songs`,
+    songs: (n: number) => `${n} ${n === 1 ? "song" : "songs"}`,
+    finding: (done: number, total: number) => `Finding the songs on YouTube… ${done} of ${total}`,
+    foundOf: (found: number, total: number) => (found === total ? `${total} ${total === 1 ? "song" : "songs"}` : `${found} of ${total} songs found on YouTube`),
+    open: "Open",
+    looking: (title: string) => `Looking for "${title}" on YouTube…`,
+    notOnYouTube: (title: string, artist: string) => `Couldn't find "${title}" by ${artist} on YouTube`,
+    notOnYouTubeBody: "Try searching for it by name: YouTube may have it under another title.",
+    searchByName: "Search by name",
+    missingTitle: (n: number) => `Not found on YouTube (${n})`,
+    missingBody: "Search for these by name: YouTube may have them under another title.",
+    openFailed: "Couldn't open this Spotify link",
+    waitForAll: "Wait until every song has been looked for",
+    limit: "Spotify shares up to 100 songs of a playlist this way.",
   },
 
   youtubePlaylist: {

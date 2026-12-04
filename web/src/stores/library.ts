@@ -18,6 +18,7 @@ interface LibraryState extends Library {
   removeFromPlaylist: (id: string, trackId: string) => Promise<void>;
   /** Moves a song within a playlist: shown at once, then saved. */
   moveInPlaylist: (id: string, from: number, to: number) => Promise<void>;
+  moveInFavorites: (from: number, to: number) => Promise<void>;
 }
 
 const replacePlaylist = (list: Playlist[], p: Playlist) => list.map((x) => (x.id === p.id ? p : x));
@@ -135,6 +136,21 @@ export const useLibrary = create<LibraryState>((set, get) => ({
       set((s) => ({ playlists: replacePlaylist(s.playlists, saved) }));
     } catch (e) {
       set({ playlists: prev });
+      toast((e as Error).message, "error");
+    }
+  },
+
+  moveInFavorites: async (from, to) => {
+    const prev = get().favorites;
+    if (from === to || from < 0 || to < 0 || from >= prev.length || to >= prev.length) return;
+    const favorites = prev.slice();
+    const [moved] = favorites.splice(from, 1);
+    favorites.splice(to, 0, moved!);
+    set({ favorites });
+    try {
+      set({ favorites: await api.reorderFavorites(favorites.map((t) => t.id)) });
+    } catch (e) {
+      set({ favorites: prev });
       toast((e as Error).message, "error");
     }
   },

@@ -1,4 +1,4 @@
-import type { AlbumCard, AlbumPage, ArtistPage, DownloadsInfo, Genre, GenreArtist, GenrePage, Library, Playlist, PlaylistCard, Track } from "./types";
+import type { AlbumCard, AlbumPage, ArtistPage, DownloadsInfo, Genre, GenreArtist, GenrePage, Library, Playlist, PlaylistCard, SpotifyEntity, SpotifySong, Track } from "./types";
 
 /**
  * What the app needs from a backend. The web app and the desktop app talk to the Musike server over HTTP
@@ -119,6 +119,10 @@ export interface MusikeApi {
   /** A YouTube playlist's songs, shaped like an album page. */
   youtubePlaylist(id: string, signal?: AbortSignal): Promise<AlbumPage>;
   searchPlaylists(q: string, signal?: AbortSignal): Promise<PlaylistCard[]>;
+  /** What a Spotify link points at (song, album, playlist or artist), from Spotify's public embed page. */
+  spotify(link: string, signal?: AbortSignal): Promise<SpotifyEntity>;
+  /** Spotify songs found on YouTube Music, in order (null where nothing fits). Up to 10 at a time. */
+  spotifyMatch(songs: SpotifySong[], signal?: AbortSignal): Promise<(Track | null)[]>;
   /** The music video matching a song, or null when YouTube has none. */
   videoFor(t: Track): Promise<Track | null>;
   prepare(id: string, signal?: AbortSignal): Promise<Prepared>;
@@ -135,6 +139,7 @@ export interface MusikeApi {
   removeFromPlaylist(id: string, trackId: string): Promise<Playlist>;
   /** The playlist's songs in the order of `ids`. */
   reorderPlaylist(id: string, ids: string[]): Promise<Playlist>;
+  reorderFavorites(ids: string[]): Promise<Track[]>;
   importLibrary(backup: unknown, mode: "merge" | "replace"): Promise<ImportResult>;
 
   /** Songs saved for offline listening, and the downloads under way. */

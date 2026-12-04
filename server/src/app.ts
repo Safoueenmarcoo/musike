@@ -2,6 +2,7 @@ import { createReadStream, existsSync } from "node:fs";
 import { createServer } from "node:net";
 import fastifyStatic from "@fastify/static";
 import Fastify from "fastify";
+import { cleanSong, findAllOnYouTube, isShortLink, parseSpotifyLink, resolveShortLink, spotifyEntity, type SpotifySong } from "./spotify.js";
 import { ALBUM_ID, album, ARTIST_ID, artist, GENRE_ID, genre, genreArtists, genres, PLAYLIST_ID, playlist, searchAlbums, searchPlaylists } from "./browse.js";
 import { config } from "./config.js";
 import * as downloads from "./downloads.js";
@@ -78,6 +79,29 @@ export async function startServer(opts: StartOptions = {}): Promise<RunningServe
   app.get("/api/search", async (req) => {
     const { q, type } = req.query as { q?: string; type?: string };
     return { tracks: await search(query(q), type === "video" ? "video" : "song", langOf(req)) };
+  });
+
+  /** A pasted Spotify link: what it points at, read from Spotify's public embed page. */
+  app.get("/api/spotify", async (req) => {
+    const { link } = req.query as { link?: string };
+    const text = typeof link === "string" ? link.slice(0, 500) : "";
+    const ref = parseSpotifyLink(text) ?? (isShortLink(text) ? await resolveShortLink(text).catch(() => null) : null);
+    if (!ref) throw new HttpError(400, msg("spotifyBadLink"));
+    try {
+      return await spotifyEntity(ref);
+    } catch (e) {
+      throw new HttpError((e as { status?: number }).status === 404 ? 404 : 502, msg((e as { status?: number }).status === 404 ? "spotifyNotFound" : "spotifyUnavailable"));
+    }
+  });
+
+  /** Spotify songs found on YouTube Music (null where none fits): `{ songs: [{ title, artist, duration }] }`, 10 at most. */
+  app.post("/api/spotify/match", async (req) => {
+    const { songs } = (req.body ?? {}) as { songs?: unknown };
+    if (!Array.isArray(songs)) throw new HttpError(400, msg("spotifyBadLink"));
+    const list = songs.slice(0, 10).map(cleanSong);
+    const found = await findAllOnYouTube(list.filter((s): s is SpotifySong => !!s), langOf(req));
+    let k = 0;
+    return { tracks: list.map((s) => (s ? found[k++] ?? null : null)) };
   });
 
   app.get("/api/suggest", async (req) => {
@@ -275,6 +299,15 @@ export async function startServer(opts: StartOptions = {}): Promise<RunningServe
       throw new HttpError(400, msg("newerBackup"));
     }
     return library.importLibrary(backup.library, body.mode === "replace" ? "replace" : "merge");
+  });
+
+  /** Favorites in a new order: `{ ids: [video ids] }`. */
+  app.put("/api/favorites/order", async (req) => {
+    const { ids } = (req.body ?? {}) as { ids?: unknown };
+    if (!Array.isArray(ids)) throw new HttpError(400, msg("invalidTrack"));
+    return {
+      favorites: await library.reorderFavorites(ids.slice(0, 20000).filter((id): id is string => typeof id === "string" && VIDEO_ID.test(id))),
+    };
   });
 
   app.put("/api/favorites/:id", async (req) => {
