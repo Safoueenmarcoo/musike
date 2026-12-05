@@ -356,6 +356,9 @@ export const pt: Messages = {
     openSaved: "Abrir na biblioteca",
     failed: (title, reason) => `Não deu para baixar "${title}": ${reason}`,
     downloadHint: "Salva na biblioteca como playlist e fica baixada",
+    link: "Playlist do YouTube",
+    albumLink: "Álbum do YouTube Music",
+    linkFailedBody: "Ela pode ser privada: no YouTube Music, deixe a playlist como Não listada ou Pública e cole o link de novo.",
   },
 
   settings: {

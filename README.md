@@ -117,7 +117,7 @@ Musike started from the idea behind the old Discord music bots: a server that fe
 ## Offline downloads
 
 - **Download** a song from its row or its menu, a playlist or your Favorites with the button next to Shuffle, an album from its page, or any selection of tracks from the bar above a list.
-- **Playlists from YouTube:** search, open the **Playlists** tab, and tap the download button on a playlist's cover (or **Download** on its page). It's saved to your library as a playlist (up to 500 songs) and kept downloaded, so it shows up on your other devices too.
+- **Playlists from YouTube:** search, open the **Playlists** tab, and tap the download button on a playlist's cover (or **Download** on its page). Or paste a YouTube or YouTube Music playlist or album link in search; your own playlists need to be set to Unlisted or Public in YouTube Music first. It's saved to your library as a playlist (up to 500 songs) and kept downloaded, so it shows up on your other devices too.
 - A **downloaded playlist** (or Favorites) stays downloaded: songs added to it later download by themselves, songs taken out of it are removed. Tap its button again to stop.
 - Downloaded songs carry a mark and play from the device: at once, and with no internet. **Library > Downloads** lists them with the space they take; removing one is in its menu, removing them all in **Settings > Downloads**.
 - **With no connection** the app says so, dims what isn't downloaded and skips it in the queue. The covers of downloaded songs are saved too, so the library keeps its artwork.

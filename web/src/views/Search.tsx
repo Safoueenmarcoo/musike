@@ -12,7 +12,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { AlbumGrid, PlaylistGrid } from "../components/AlbumTiles";
-import { SpotifyResult } from "../components/SpotifyResult";
+import { SpotifyResult, YouTubeCollectionCard } from "../components/SpotifyResult";
 import { looksLikeSpotify } from "../hooks/useSpotify";
 import { Artwork } from "../components/Artwork";
 import { GenrePanel } from "../components/GenrePanel";
@@ -57,6 +57,25 @@ function videoIdFromUrl(text: string): string | null {
   }
 }
 
+/**
+ * A YouTube or YouTube Music playlist or album link: /playlist?list=…, a watch link inside a playlist, or a
+ * music.youtube.com/browse/ page. Auto-made mixes (list=RD… other than YouTube Music's own RDCLAK lists) and Liked
+ * Music (list=LM, which needs a sign-in) aren't playlists anyone else can open, so they're left out.
+ */
+export function collectionFromUrl(text: string): { kind: "playlist" | "album"; id: string } | null {
+  try {
+    const url = new URL(text.trim());
+    if (!/(^|\.)youtube\.com$/.test(url.hostname)) return null;
+    const browse = /^\/browse\/([\w-]+)/.exec(url.pathname)?.[1] ?? "";
+    if (/^MPREb_[\w-]{6,60}$/.test(browse)) return { kind: "album", id: browse };
+    const list = url.searchParams.get("list") ?? browse.replace(/^VL/, "");
+    if (!/^(PL|OLAK5uy_|RDCLAK5uy_|UU|FL|EL)[\w-]{8,80}$/.test(list)) return null;
+    return { kind: "playlist", id: list };
+  } catch {
+    return null;
+  }
+}
+
 type Kind = "song" | "video" | "album" | "playlist";
 const KIND_PARAM: Record<Kind, string | null> = { song: null, video: "videos", album: "albums", playlist: "playlists" };
 
@@ -86,7 +105,9 @@ export default function Search() {
 
   // A pasted Spotify link takes the place of the search, like a YouTube link.
   const spotify = looksLikeSpotify(text) ? text.trim() : null;
-  const linkId = videoIdFromUrl(text) ?? (spotify ? "spotify" : null);
+  // A playlist or album link opens as a card (and its song too, for a watch link inside a playlist).
+  const collection = spotify ? null : collectionFromUrl(text);
+  const linkId = videoIdFromUrl(text) ?? (spotify ? "spotify" : collection ? "collection" : null);
   // "a, b, c" probably means three songs; offer to search each one (titles can have commas, so only offer).
   const listTerms = linkId || !text.includes(",") ? [] : parseList(text);
 
@@ -161,7 +182,7 @@ export default function Search() {
   }, [text, linkId]);
 
   useEffect(() => {
-    if (!linkId || spotify) return setLinkTrack(null);
+    if (!linkId || spotify || linkId === "collection") return setLinkTrack(null);
     const ctrl = new AbortController();
     setLinkTrack("loading");
     api
@@ -322,7 +343,9 @@ export default function Search() {
       <div className="mt-4 px-2 md:px-3">
         {spotify && <SpotifyResult link={spotify} />}
 
-        {linkId && !spotify && (
+        {collection && <YouTubeCollectionCard kind={collection.kind} id={collection.id} />}
+
+        {linkId && !spotify && linkId !== "collection" && (
           <div className="px-2 md:px-3">
             {linkTrack === "loading" && <TrackListSkeleton rows={1} />}
             {linkTrack && linkTrack !== "loading" && linkTrack !== "error" && (

@@ -362,6 +362,9 @@ export const en = {
     openSaved: "Open in library",
     failed: (title: string, reason: string) => `Couldn't download "${title}": ${reason}`,
     downloadHint: "Saved to your library as a playlist and kept downloaded",
+    link: "YouTube playlist",
+    albumLink: "YouTube Music album",
+    linkFailedBody: "It may be private: in YouTube Music, set the playlist to Unlisted or Public, then paste its link again.",
   },
 
   settings: {
