@@ -21,6 +21,14 @@ function yt(hl: string): Promise<Innertube> {
 }
 
 /**
+ * Drops the session for `lang`, so the next request starts a new one (a new visitor to YouTube). For when YouTube
+ * starts refusing a session that has made many requests, say while a long playlist downloads.
+ */
+export function freshSession(lang?: Lang) {
+  clients.delete(lang ? youtubeLang(lang) : config.lang);
+}
+
+/**
  * Runs `fn` with a YouTube Music session in `lang` (the server default when the caller has none).
  * Retries once with a fresh session, since sessions can go stale.
  */

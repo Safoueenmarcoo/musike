@@ -3,7 +3,8 @@ import { Directory, Encoding, Filesystem } from "@capacitor/filesystem";
 import type { DownloadsBackend, StoredAudio } from "../../../server/src/downloads";
 import { msg } from "../../../server/src/i18n";
 import { HttpError } from "../../../server/src/types";
-import { getT } from "../i18n";
+import { getLang, getT } from "../i18n";
+import { freshSession } from "../../../server/src/search";
 import { forgetUrl, resolveAudio } from "./streams";
 
 /**
@@ -89,9 +90,12 @@ async function saveAudio(id: string, onProgress: (received: number, total: numbe
       } catch (err) {
         const code = codeOf(err);
         if (code === "cancelled" || signal.aborted) throw abortError();
-        // An address YouTube no longer honours: ask for a fresh one, once.
-        if ((code === "http_403" || code === "http_410") && attempt === 0) {
+        // An address YouTube no longer honours: ask for a fresh one. The second time, from a new session too, since
+        // YouTube may be refusing this one after many downloads.
+        if ((code === "http_403" || code === "http_410") && attempt < 2) {
           forgetUrl(stream.url);
+          if (attempt === 1) freshSession(getLang());
+          await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
           continue;
         }
         if (!navigator.onLine) throw new HttpError(503, msg("offline"));

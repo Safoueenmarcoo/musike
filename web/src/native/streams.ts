@@ -75,7 +75,8 @@ async function resolve(id: string): Promise<DirectAudio> {
     cache.set(id, resolved);
     return resolved;
   } catch (e) {
-    throw new ApiError(404, (e as Error).message || tr(getLang(), msg("noAudio")));
+    // `lasting`: YouTube won't serve this video at all, so a download isn't tried again by itself.
+    throw Object.assign(new ApiError(404, (e as Error).message || tr(getLang(), msg("noAudio"))), { lasting: (e as { lasting?: boolean }).lasting === true });
   }
 }
 

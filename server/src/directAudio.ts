@@ -1,5 +1,5 @@
 import type { Lang } from "./i18n.js";
-import { text, withClient } from "./search.js";
+import { freshSession, text, withClient } from "./search.js";
 
 /**
  * A track's audio asked straight from YouTube's API, without yt-dlp. The Android app plays it this way, and the
@@ -61,17 +61,35 @@ export function pickAudioFormats<F extends AudioFormat>(formats: F[]): { best?: 
   return { best, low };
 }
 
-/** Tries each client in turn. Throws with YouTube's reason (or an empty message) when none of them has audio. */
+/**
+ * Tries each client in turn; when none has audio, once more with a new session (YouTube may be refusing the old one,
+ * "Sign in to confirm you're not a bot"). Throws with YouTube's reason (or an empty message) when that fails too.
+ */
 export async function directAudio(id: string, clients: string[], lang?: Lang): Promise<DirectAudio> {
+  try {
+    return await tryClients(id, clients, lang);
+  } catch (e) {
+    if ((e as { lasting?: boolean }).lasting) throw e;
+    freshSession(lang);
+    return tryClients(id, clients, lang);
+  }
+}
+
+async function tryClients(id: string, clients: string[], lang?: Lang): Promise<DirectAudio> {
   let reason = "";
+  // Every client said the video can't be played (gone, private, blocked here): trying later won't change that.
+  // A bot check (LOGIN_REQUIRED) or a network error might.
+  let unplayable = clients.length > 0;
   for (const client of clients) {
     try {
       const info: any = await withClient((yt) => yt.getBasicInfo(id, { client: client as never }), lang);
       const status = info.playability_status;
       if (status?.status && status.status !== "OK") {
         reason = text(status.reason) || reason;
+        if (status.status === "LOGIN_REQUIRED") unplayable = false;
         continue;
       }
+      unplayable = false;
       const formats: any[] = [...(info.streaming_data?.adaptive_formats ?? []), ...(info.streaming_data?.formats ?? [])].filter(
         (f) => f.has_audio && !f.has_video && typeof f.url === "string",
       );
@@ -88,7 +106,8 @@ export async function directAudio(id: string, clients: string[], lang?: Lang): P
       };
     } catch (e) {
       reason = (e as Error).message || reason;
+      unplayable = false;
     }
   }
-  throw new Error(reason);
+  throw Object.assign(new Error(reason), { lasting: unplayable });
 }

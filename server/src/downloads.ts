@@ -46,6 +46,10 @@ interface Job {
   total: number;
   error?: Text;
   abort?: AbortController;
+  /** Failed tries so far; a failed song waits and goes again by itself a few times before it shows as failed. */
+  attempts: number;
+  /** Not before this time (ms): a song waiting before its next try. */
+  notBefore?: number;
 }
 
 /**
@@ -61,6 +65,15 @@ export interface DownloadsSnapshot {
 
 /** Two at a time: quick enough for a playlist, gentle on YouTube and on a slow connection. */
 const MAX_ACTIVE = 2;
+/**
+ * A failed song goes again by itself after these waits (ms); after the last it shows as failed until retried.
+ * YouTube refuses a burst of requests now and then, and one that failed usually works a little later.
+ * `failsBeforePause` failures in a row pause the whole queue for `pauseMs`, instead of running through the list into
+ * errors.
+ */
+export const retryPolicy = { waits: [15_000, 60_000, 180_000], failsBeforePause: 3, pauseMs: 90_000 };
+/** The clock, replaceable by tests. */
+export const clock = { now: () => Date.now() };
 const MAX_PER_REQUEST = 500;
 
 let backend: DownloadsBackend | null = null;
@@ -70,6 +83,10 @@ let writeChain: Promise<void> = Promise.resolve();
 /** Insertion order is the queue order. Failed jobs stay until retried or dismissed. */
 const jobs = new Map<string, Job>();
 let active = 0;
+let failsInARow = 0;
+/** No new download starts before this time (ms) after several failures in a row. */
+let pausedUntil = 0;
+let wake: ReturnType<typeof setTimeout> | undefined;
 /** Failed downloads the person dismissed: not tried again by themselves until asked. */
 const dismissed = new Set<string>();
 let unsubscribe: (() => void) | null = null;
@@ -83,6 +100,9 @@ export function useDownloadsBackend(b: DownloadsBackend) {
   jobs.clear();
   dismissed.clear();
   active = 0;
+  failsInARow = 0;
+  pausedUntil = 0;
+  clearTimeout(wake);
   backend = b;
   entries = null;
   loading = null;
@@ -246,7 +266,9 @@ export function reconcile(retry: Iterable<string> | "all" = []): Promise<void> {
       if (job && (job.status !== "error" || !retrying)) continue;
       if (!job && dismissed.has(id)) continue;
       jobs.delete(id); // a retried one goes to the back of the queue
-      jobs.set(id, { track, status: "queued", received: 0, total: 0 });
+      jobs.set(id, { track, status: "queued", received: 0, total: 0, attempts: 0 });
+      // Asked for by hand (or the connection is back): no reason to keep waiting.
+      if (retrying) pausedUntil = 0;
     }
     for (const id of dismissed) if (!wanted.has(id)) dismissed.delete(id);
     pump();
@@ -283,6 +305,7 @@ async function run(b: DownloadsBackend, job: Job) {
     const list = await load();
     entries = [{ track, ...audio, cover, addedAt: Date.now() }, ...list.filter((e) => e.track.id !== track.id)];
     jobs.delete(track.id);
+    failsInARow = 0;
     await persist();
   } catch (err) {
     if (jobs.get(track.id) !== job) return; // cancelled: already forgotten
@@ -290,8 +313,26 @@ async function run(b: DownloadsBackend, job: Job) {
       jobs.delete(track.id);
       return;
     }
+    const error = err instanceof HttpError ? err.text : (err as Error)?.message || msg("songDownloadFailed");
+    // Some failures won't fix themselves by waiting: no space left, a video YouTube doesn't serve at all (gone,
+    // blocked here), and no connection (everything is tried again once it's back). Anything else gets a few more
+    // tries, each after a longer wait.
+    const key = err instanceof HttpError && typeof err.text === "object" ? err.text?.key : undefined;
+    const lasting = key === "noSpace" || key === "offline" || (err as { lasting?: boolean } | null)?.lasting === true;
+    failsInARow++;
+    if (failsInARow >= retryPolicy.failsBeforePause) pausedUntil = clock.now() + retryPolicy.pauseMs;
+    if (!lasting && job.attempts < retryPolicy.waits.length) {
+      job.notBefore = clock.now() + retryPolicy.waits[job.attempts]!;
+      job.attempts++;
+      job.status = "queued";
+      job.error = undefined;
+      // To the back of the queue, so the songs after it go first.
+      jobs.delete(track.id);
+      jobs.set(track.id, job);
+      return;
+    }
     job.status = "error";
-    job.error = err instanceof HttpError ? err.text : (err as Error)?.message || msg("songDownloadFailed");
+    job.error = error;
   } finally {
     job.abort = undefined;
   }
@@ -300,9 +341,18 @@ async function run(b: DownloadsBackend, job: Job) {
 function pump() {
   const b = backend;
   if (!b) return;
+  clearTimeout(wake);
+  const now = clock.now();
+  // When to look again for songs that are waiting (paused queue, or a song waiting before its next try).
+  let next = Infinity;
   for (const job of jobs.values()) {
-    if (active >= MAX_ACTIVE) return;
+    if (active >= MAX_ACTIVE) break;
     if (job.status !== "queued") continue;
+    const ready = Math.max(job.notBefore ?? 0, pausedUntil);
+    if (ready > now) {
+      next = Math.min(next, ready);
+      continue;
+    }
     active++;
     // Marked before the first await, so the next pass of this loop doesn't pick it again.
     job.status = "downloading";
@@ -312,7 +362,11 @@ function pump() {
       pump();
     });
   }
+  if (next !== Infinity && active < MAX_ACTIVE) wake = setTimeout(pump, Math.max(500, next - now));
 }
+
+/** Tests: run the waiting songs whose time has come. */
+export const pumpNow = () => pump();
 
 /** Keeps tracks downloaded (on every synced device). Ones that failed get another try. */
 export async function enqueue(input: unknown, lang: Lang = "en"): Promise<DownloadsSnapshot> {
