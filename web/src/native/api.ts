@@ -35,6 +35,7 @@ import { forgetUrl, resolveAudio } from "./streams";
 import { streamAddress } from "./streamUrl";
 import { everRouted } from "../lib/equalizer";
 import { savingData } from "../stores/playback";
+import { onDownloadConditions, onMobileData, useDownloadPrefs } from "../stores/downloadPrefs";
 
 export { updater } from "./update";
 
@@ -48,6 +49,9 @@ if (downloadsAvailable) {
   // What the library says to keep downloaded, including what failed last time; again when the connection is back.
   void downloads.reconcile("all").catch(() => {});
   addEventListener("online", () => void downloads.reconcile("all").catch(() => {}));
+  // On mobile data with downloading on it turned off, queued songs wait for Wi-Fi.
+  downloads.setDownloadGate(() => (!useDownloadPrefs.getState().mobileData && onMobileData() ? "wifi" : null));
+  onDownloadConditions(() => downloads.downloadGateChanged());
 }
 // The web view's own fetch: GitHub's API answers web pages (CORS), and it honours timeouts.
 sync.useSync({ storage: nativeStore, fetch: (...args) => globalThis.fetch(...args), api: config.githubApi });
@@ -189,8 +193,12 @@ export const api: MusikeApi = {
   setOffline: (change) => call(() => downloads.setOffline(change, getLang())),
 
   connectWait: (since) => remote.waitConnect(since),
-  connectState: (state) => remote.setLocalState(state ? { ...state, track: library.sanitizeTrack(state.track) } : null),
-  connectCommand: (to, action, position) => remote.sendCommand(to, action, position),
+  connectState: (state) =>
+    remote.setLocalState(
+      state ? { ...state, track: library.sanitizeTrack(state.track), ...(state.next ? { next: state.next.slice(0, 10).map(library.sanitizeTrack) } : {}) } : null,
+    ),
+  connectCommand: (to, action, position, songs) =>
+    remote.sendCommand(to, action, position, songs?.tracks.length ? { ...songs, tracks: songs.tracks.slice(0, 500).map(library.sanitizeTrack) } : undefined),
 
   syncStatus: () => call(() => sync.syncStatus(getLang())),
   syncConnect: (token) =>

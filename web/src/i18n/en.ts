@@ -502,6 +502,10 @@ export const en = {
     offlineOpen: "Open Downloads",
     notDownloaded: "Not downloaded",
     settingsBody: "Songs you download are kept on this device and play with no internet.",
+    mobileData: "Download on mobile data",
+    mobileDataBody: "Off: songs wait for Wi-Fi before downloading. Ones already downloading finish.",
+    waitingWifi: "Waiting for Wi-Fi. Downloading on mobile data is turned off in Settings.",
+    allowMobileData: "Download now on mobile data",
     settingsEmpty: "No songs downloaded yet.",
     toasts: {
       started: (title: string) => `Downloading "${title}"`,
@@ -558,6 +562,15 @@ export const en = {
     viaWifi: "same Wi-Fi",
     viaInternet: "over the internet",
     limited: "The free relay's daily limit is used up: devices on other networks show up again tomorrow. On the same Wi-Fi everything still works.",
+    pickDevice: "Play on another device",
+    playOn: "Play on",
+    thisDeviceShort: "This device",
+    idle: "Nothing playing",
+    nothingOn: (name: string) => `Nothing playing on ${name}`,
+    playsNextOn: (title: string, name: string) => `"${title}" plays next on ${name}`,
+    queuedOn: (title: string, name: string) => `"${title}" added to the queue on ${name}`,
+    queueThere: (name: string) => `Up next on ${name}`,
+    queueThereEmpty: (name: string) => `The queue is on ${name}. Switch to this device to change it here.`,
   },
 
   sound: {

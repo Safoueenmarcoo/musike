@@ -426,6 +426,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
 
     playList: (tracks, asked = 0) => {
       if (!tracks.length) return;
+      if (routed()?.playList(tracks, tracks[asked] ? asked : 0)) return;
       // With no internet, begin at the first downloaded song from the one asked for (looking around the whole list).
       const start = nearestPlayable(tracks, tracks[asked] ? asked : 0, 1, true);
       if (start === null) return void toast(getT().downloads.toasts.offlineQueue, "error");
@@ -441,6 +442,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     },
 
     playTrack: (track) => {
+      if (routed()?.playList([track], 0)) return;
       const s = get();
       if (!playable(track)) return void toast(getT().downloads.toasts.offlineTrack(track.title), "error");
       const at = s.queue.findIndex((t) => t.id === track.id);
@@ -455,6 +457,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     },
 
     playNext: (track) => {
+      if (routed()?.enqueue(track, true)) return;
       const s = get();
       if (!s.queue.length) return get().playList([track]);
       const insert = s.index + 1;
@@ -466,6 +469,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     },
 
     addToQueue: (track) => {
+      if (routed()?.enqueue(track, false)) return;
       const s = get();
       if (!s.queue.length) return get().playList([track]);
       set({ queue: [...s.queue, track], original: s.original ? [...s.original, track] : null });
@@ -525,6 +529,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     },
 
     toggle: () => {
+      if (routed()?.toggle()) return;
       const s = get();
       const track = s.queue[s.index];
       if (!track) return;
@@ -542,6 +547,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     },
 
     next: () => {
+      if (routed()?.next()) return;
       const s = get();
       const at = nearestPlayable(s.queue, s.index + 1, 1, s.repeat === "all");
       if (at !== null) return load(at);
@@ -550,6 +556,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     },
 
     prev: () => {
+      if (routed()?.prev()) return;
       const s = get();
       if (s.position > 3 || s.index === 0) return get().seek(0);
       const at = nearestPlayable(s.queue, s.index - 1, -1, false);
@@ -558,6 +565,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     },
 
     seek: (seconds) => {
+      if (routed()?.seek(seconds)) return;
       const t = Math.max(0, Math.min(seconds, get().duration || seconds));
       set({ position: t });
       const media = activeMedia();
@@ -648,6 +656,32 @@ usePlayback.subscribe((s, prev) => {
 
 export const selectCurrent = (s: PlayerState): Track | null => s.queue[s.index] ?? null;
 
+/**
+ * While another device is the active one (stores/remote.ts, like Spotify Connect), what's played here goes there:
+ * each method returns true when it sent the action to that device instead.
+ */
+export interface PlaybackRouter {
+  toggle(): boolean;
+  next(): boolean;
+  prev(): boolean;
+  seek(seconds: number): boolean;
+  playList(tracks: Track[], start: number): boolean;
+  enqueue(track: Track, asNext: boolean): boolean;
+}
+let router: PlaybackRouter | null = null;
+let localDepth = 0;
+export const setPlaybackRouter = (r: PlaybackRouter | null) => void (router = r);
+/** Runs `fn` on this device's own player, whichever device is active: commands from others, the lock screen. */
+export function locally<T>(fn: () => T): T {
+  localDepth++;
+  try {
+    return fn();
+  } finally {
+    localDepth--;
+  }
+}
+const routed = () => (localDepth === 0 ? router : null);
+
 /** Whether this platform's player can go through the equalizer (not the iPhone's native player). */
 export const canEqualize = equalizerSupported(audio);
 
@@ -732,11 +766,14 @@ function syncPositionState() {
 if (systemMedia) {
   const p = () => usePlayer.getState();
   systemMedia.onAction((action, position) => {
-    if (action === "play" && p().status !== "playing") p().toggle();
-    else if (action === "pause" && p().status === "playing") p().toggle();
-    else if (action === "next") p().next();
-    else if (action === "previous") p().prev();
-    else if (action === "seek" && position != null) p().seek(position);
+    // The lock screen and notification control what plays on this phone.
+    locally(() => {
+      if (action === "play" && p().status !== "playing") p().toggle();
+      else if (action === "pause" && p().status === "playing") p().toggle();
+      else if (action === "next") p().next();
+      else if (action === "previous") p().prev();
+      else if (action === "seek" && position != null) p().seek(position);
+    });
   });
 }
 
@@ -754,7 +791,8 @@ if ("mediaSession" in navigator) {
   ];
   for (const [action, handler] of handlers) {
     try {
-      ms.setActionHandler(action, handler);
+      // Media keys and the system's controls act on this device's own player.
+      ms.setActionHandler(action, (d) => locally(() => handler(d)));
     } catch {
       /* action not supported */
     }

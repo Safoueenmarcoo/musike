@@ -18,7 +18,7 @@ import { proxyStream, serveFile } from "./stream.js";
 import { langOf, msg, tr } from "./i18n.js";
 import { presentJob, startJob, systemInfo, type Channel } from "./system.js";
 import { refreshTools, type Tools } from "./tools.js";
-import { HttpError, VIDEO_ID } from "./types.js";
+import { HttpError, VIDEO_ID, type Track } from "./types.js";
 import { downloadHd, pruneCache, resolveStreams } from "./ytdlp.js";
 
 function videoId(params: unknown): string {
@@ -278,11 +278,11 @@ export async function startServer(opts: StartOptions = {}): Promise<RunningServe
   });
 
   app.post("/api/connect/command", async (req) => {
-    const { to, action, position } = (req.body ?? {}) as { to?: unknown; action?: unknown; position?: unknown };
-    if (typeof to !== "string" || !["play", "pause", "next", "previous", "seek"].includes(action as string)) {
+    const { to, action, position, songs } = (req.body ?? {}) as { to?: unknown; action?: unknown; position?: unknown; songs?: unknown };
+    if (typeof to !== "string" || !connect.ACTIONS.includes(action as connect.Action)) {
       throw new HttpError(400, msg("routeNotFound"));
     }
-    const answered = await connect.sendCommand(to, action as connect.Action, typeof position === "number" ? position : undefined);
+    const answered = await connect.sendCommand(to, action as connect.Action, typeof position === "number" ? position : undefined, cleanSongs(songs));
     return { answered };
   });
 
@@ -419,11 +419,38 @@ function cleanPlayState(input: unknown): connect.PlayState | null {
   if (!input || typeof input !== "object") return null;
   const s = input as Record<string, unknown>;
   const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 0);
+  const next = Array.isArray(s.next) ? cleanTrackList(s.next, 10) : [];
   return {
     track: library.sanitizeTrack(s.track),
     status: s.status === "playing" ? "playing" : "paused",
     position: num(s.position),
     duration: num(s.duration),
+    ...(next.length ? { next } : {}),
+  };
+}
+
+/** Valid songs from a list, the rest dropped. */
+function cleanTrackList(list: unknown[], max: number): Track[] {
+  return list.slice(0, max).flatMap((t) => {
+    try {
+      return [library.sanitizeTrack(t)];
+    } catch {
+      return [];
+    }
+  });
+}
+
+/** The songs of a "load" or "enqueue" command. */
+function cleanSongs(input: unknown): connect.CommandSongs | undefined {
+  if (!input || typeof input !== "object") return undefined;
+  const s = input as Record<string, unknown>;
+  const tracks = Array.isArray(s.tracks) ? cleanTrackList(s.tracks, 500) : [];
+  if (!tracks.length) return undefined;
+  return {
+    tracks,
+    ...(typeof s.index === "number" && Number.isInteger(s.index) && s.index >= 0 ? { index: s.index } : {}),
+    ...(typeof s.play === "boolean" ? { play: s.play } : {}),
+    ...(typeof s.asNext === "boolean" ? { asNext: s.asNext } : {}),
   };
 }
 

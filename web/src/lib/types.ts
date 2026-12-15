@@ -64,6 +64,8 @@ export interface DownloadsInfo {
   bytes: number;
   /** Collections kept downloaded: their new songs download by themselves. */
   offline: { favorites: boolean; playlists: string[] };
+  /** Queued songs wait for Wi-Fi (the phone on mobile data, with downloading on it turned off). */
+  waitingFor?: "wifi";
 }
 
 export interface Genre {

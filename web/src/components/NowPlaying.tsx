@@ -12,7 +12,9 @@ import { createPortal } from "react-dom";
 import { useT } from "../i18n";
 import { cn } from "../lib/format";
 import type { Track } from "../lib/types";
-import { selectCurrent, usePlayer, useStatusText } from "../player/player";
+import { usePlayer, useStatusText } from "../player/player";
+import { useActiveView } from "../stores/remote";
+import { ActiveDeviceLine, DevicesButton } from "./Devices";
 import { useThumb } from "../stores/downloads";
 import { useUi, type PanelTab } from "../stores/ui";
 import { Artwork } from "./Artwork";
@@ -25,12 +27,16 @@ import { SLOT, VideoSlot } from "./Video";
 /** Artwork or the live video, with a soft ambient glow from the cover behind it. */
 function Stage({ track, slot, className }: { track: Track; slot: number; className?: string }) {
   const t = useT();
-  const showsVideo = usePlayer((s) => s.mediaKind === "video");
+  // Another device playing: its cover (the video, if any, plays there).
+  const remote = !!useActiveView().peer;
+  const localVideo = usePlayer((s) => s.mediaKind === "video");
+  const showsVideo = localVideo && !remote;
   const aspect = usePlayer((s) => s.videoAspect);
   // In Video mode on a song: say we're looking for its clip, or that it has none.
-  const note = usePlayer((s) =>
+  const localNote = usePlayer((s) =>
     s.preferVideo ? (s.videoNote ?? (s.statusText === "findingClip" ? s.statusText : null)) : null,
   );
+  const note = remote ? null : localNote;
   const thumb = useThumb(track);
   if (showsVideo) {
     const portrait = aspect < 1;
@@ -89,8 +95,9 @@ function Backdrop({ track }: { track: Track }) {
 }
 
 function TrackHeading({ track, large = false }: { track: Track; large?: boolean }) {
-  const statusText = useStatusText();
-  const status = usePlayer((s) => s.status);
+  const { peer, status } = useActiveView();
+  const localStatusText = useStatusText();
+  const statusText = peer ? null : localStatusText;
   return (
     <div className="flex items-center gap-3">
       <div className="min-w-0 flex-1">
@@ -98,6 +105,7 @@ function TrackHeading({ track, large = false }: { track: Track; large?: boolean 
         <p className={cn("truncate", large ? "text-base" : "text-sm", status === "error" ? "text-danger" : "text-fg-2")}>
           {statusText ?? [track.artist, track.album].filter(Boolean).join(" · ")}
         </p>
+        {peer && <ActiveDeviceLine peer={peer} playing={status === "playing"} className={large ? "mt-1 text-sm" : "mt-0.5 text-xs"} />}
       </div>
       <DownloadButton track={track} size={large ? "lg" : "md"} className="-mr-2" />
       <FavoriteButton track={track} size={large ? "lg" : "md"} />
@@ -106,7 +114,7 @@ function TrackHeading({ track, large = false }: { track: Track; large?: boolean 
 }
 
 function PanelBody({ tab, slot }: { tab: PanelTab; slot: number }) {
-  const track = usePlayer(selectCurrent);
+  const { track, peer } = useActiveView();
   const startRadio = usePlayer((s) => s.startRadio);
   const queue = usePlayer((s) => s.queue);
   const index = usePlayer((s) => s.index);
@@ -116,7 +124,7 @@ function PanelBody({ tab, slot }: { tab: PanelTab; slot: number }) {
   if (!track) {
     return <p className="px-2 py-16 text-center text-sm text-fg-2">{t.nowPlaying.playSomething}</p>;
   }
-  const nextUp = queue[index + 1];
+  const nextUp = peer ? peer.state?.next?.[0] : queue[index + 1];
   return (
     <div className="flex flex-col gap-5 px-1 pb-4">
       <Stage track={track} slot={slot} />
@@ -247,7 +255,7 @@ export function PanelDrawer() {
 
 /** Full-screen Now Playing for phones. Drag down (or Back) to close. */
 export function NowPlayingSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const track = usePlayer(selectCurrent);
+  const { track } = useActiveView();
   const reduce = useReducedMotion();
   const drag = useDragControls();
   const [view, setView] = useState<"player" | "queue">("player");
@@ -308,6 +316,7 @@ export function NowPlayingSheet({ open, onClose }: { open: boolean; onClose: () 
                   <Transport big />
                   <SpeedChip className="self-center" />
                   <ModeSwitch className="justify-center" />
+                  <DevicesButton size="md" className="-ml-2 self-start" />
                 </div>
               </div>
             )}

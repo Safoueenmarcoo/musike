@@ -69,6 +69,7 @@ Musike started from the idea behind the old Discord music bots: a server that fe
 - **Playback speed** from 0.5× to 2× (Settings > Sound), with a badge in the player while it isn't 1×
 - **Equalizer** with six bands and presets (Bass boost, Vocal, Rock…), on the computer and on Android
 - **Data saver** on Android: a lighter stream on mobile data, or always (downloads keep full quality)
+- **Download on mobile data** on Android can be turned off in **Settings > Downloads**: downloads then wait for Wi-Fi (the ones already started finish) and go on by themselves when it's back
 - **Autoplay radio:** when the queue ends, it keeps going with similar songs
 - Instant seeking (HTTP Range streaming) and the next track preloaded
 
@@ -148,7 +149,7 @@ The library is kept in a secret gist named `musike-sync.json` on that account (h
 
 ## Control playback from another device
 
-Once two devices are linked with the same token, each one shows what the other is playing in a bar above the player, with play/pause and next (and previous on the computer). **Play here** moves the current song to the device you're holding, at the same spot. Only one device plays at a time: starting a song on one pauses the others. **Settings > Sync between devices** lists the devices it can see.
+Once two devices are linked with the same token, it works like Spotify Connect. One device plays at a time, and the others show that song in their own player, with "Playing on PC" under it. Play/pause, next, previous and the progress bar then control that device, a song you tap plays there (with the rest of its list as the queue), and **Add to queue** / **Play next** add to its queue. The devices button next to the player (in Now Playing on the phone) lists the devices: pick one to move playback there, with the song, the spot in it and what comes next. Starting a song on a device yourself makes it the one that plays and pauses the others. Volume, shuffle and repeat stay with each device, and another device's queue is shown but not edited. **Settings > Sync between devices** lists the devices it can see.
 
 The devices find each other two ways:
 

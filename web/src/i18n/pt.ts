@@ -496,6 +496,10 @@ export const pt: Messages = {
     offlineOpen: "Abrir Downloads",
     notDownloaded: "Não baixada",
     settingsBody: "As músicas que você baixa ficam neste dispositivo e tocam sem internet.",
+    mobileData: "Baixar nos dados móveis",
+    mobileDataBody: "Desligado: as músicas esperam o Wi-Fi para baixar. As que já estão baixando terminam.",
+    waitingWifi: "Esperando o Wi-Fi. Baixar nos dados móveis está desligado nos Ajustes.",
+    allowMobileData: "Baixar agora pelos dados móveis",
     settingsEmpty: "Nenhuma música baixada ainda.",
     toasts: {
       started: (title) => `Baixando "${title}"`,
@@ -552,6 +556,15 @@ export const pt: Messages = {
     viaWifi: "mesmo Wi-Fi",
     viaInternet: "pela internet",
     limited: "O limite diário do relay gratuito acabou: dispositivos em outras redes voltam a aparecer amanhã. No mesmo Wi-Fi tudo continua funcionando.",
+    pickDevice: "Tocar em outro dispositivo",
+    playOn: "Tocar em",
+    thisDeviceShort: "Este dispositivo",
+    idle: "Nada tocando",
+    nothingOn: (name) => `Nada tocando em ${name}`,
+    playsNextOn: (title, name) => `"${title}" toca a seguir em ${name}`,
+    queuedOn: (title, name) => `"${title}" adicionada à fila em ${name}`,
+    queueThere: (name) => `A seguir em ${name}`,
+    queueThereEmpty: (name) => `A fila está em ${name}. Mude para este dispositivo para alterá-la aqui.`,
   },
 
   sound: {

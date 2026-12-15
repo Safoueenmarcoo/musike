@@ -62,12 +62,21 @@ export interface SyncStatus {
 }
 
 /** Remote playback between devices (server/src/connect.ts). */
-export type RemoteAction = "play" | "pause" | "next" | "previous" | "seek";
+export type RemoteAction = "play" | "pause" | "next" | "previous" | "seek" | "load" | "enqueue";
 export interface RemoteState {
   track: Track;
   status: "playing" | "paused";
   position: number;
   duration: number;
+  /** The next few songs in its queue. */
+  next?: Track[];
+}
+/** Songs for a "load" (play these, from `index`) or "enqueue" (add them, next or at the end). */
+export interface RemoteSongs {
+  tracks: Track[];
+  index?: number;
+  play?: boolean;
+  asNext?: boolean;
 }
 export interface RemotePeer {
   id: string;
@@ -81,7 +90,7 @@ export interface ConnectSnapshot {
   enabled: boolean;
   self: { id: string; name: string; kind: RemotePeer["kind"] } | null;
   peers: RemotePeer[];
-  commands: { seq: number; from: string; action: RemoteAction; position?: number }[];
+  commands: ({ seq: number; from: string; action: RemoteAction; position?: number } & Partial<RemoteSongs>)[];
   seq: number;
   relay: "off" | "connecting" | "ok" | "down" | "limited";
 }
@@ -156,7 +165,7 @@ export interface MusikeApi {
   /** This device's playback, sent when it changes. */
   connectState(state: RemoteState | null): Promise<void>;
   /** Asks another device to play, pause, skip or seek; false when it isn't answering. */
-  connectCommand(to: string, action: RemoteAction, position?: number): Promise<boolean>;
+  connectCommand(to: string, action: RemoteAction, position?: number, songs?: RemoteSongs): Promise<boolean>;
 
   syncStatus(): Promise<SyncStatus>;
   /** Links this device to GitHub with a token and syncs. */

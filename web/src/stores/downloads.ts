@@ -17,6 +17,8 @@ interface DownloadsState {
   bytes: number;
   /** Collections kept downloaded (on every synced device): their new songs download by themselves. */
   offline: DownloadsInfo["offline"];
+  /** Queued songs wait for Wi-Fi (mobile data with downloading on it turned off). */
+  waitingFor: DownloadsInfo["waitingFor"];
   /** The same two lists by track id, for the many rows that ask about one track. */
   saved: Record<string, DownloadItem>;
   active: Record<string, DownloadJob>;
@@ -65,7 +67,7 @@ export const useDownloads = create<DownloadsState>((set, get) => {
       if (track.thumb) coverByUrl[track.thumb] = local;
       if (track.art) coverByUrl[track.art] = local;
     }
-    set({ items: info.items, jobs: info.jobs, bytes: info.bytes, offline: info.offline, saved, active, covers, coverByUrl, status: "ready" });
+    set({ items: info.items, jobs: info.jobs, bytes: info.bytes, offline: info.offline, waitingFor: info.waitingFor, saved, active, covers, coverByUrl, status: "ready" });
     if (before.status !== "ready") {
       if (running(info.jobs).length) watch();
       return;
@@ -104,6 +106,7 @@ export const useDownloads = create<DownloadsState>((set, get) => {
     jobs: [],
     bytes: 0,
     offline: { favorites: false, playlists: [] },
+    waitingFor: undefined,
     saved: {},
     active: {},
     covers: {},

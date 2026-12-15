@@ -7,7 +7,7 @@ import { Segmented } from "./Segmented";
 import { Slider } from "./Slider";
 
 /** An on/off switch styled like the rest of Settings. */
-function Switch({ on, label, onChange }: { on: boolean; label: string; onChange: (on: boolean) => void }) {
+export function Switch({ on, label, onChange }: { on: boolean; label: string; onChange: (on: boolean) => void }) {
   return (
     <button
       type="button"

@@ -1,19 +1,23 @@
 import { KeyboardIcon, QueueIcon, SidebarSimpleIcon } from "@phosphor-icons/react";
 import { cn } from "../lib/format";
 import { useT } from "../i18n";
-import { selectCurrent, usePlayer, useStatusText } from "../player/player";
+import { useStatusText } from "../player/player";
+import { useActiveView } from "../stores/remote";
 import { useUi } from "../stores/ui";
 import { Artwork } from "./Artwork";
 import { FavoriteButton, ModeSwitch, Scrubber, SpeedChip, Transport, Volume } from "./Controls";
+import { ActiveDeviceLine, DevicesButton } from "./Devices";
 import { DownloadButton } from "./Download";
 import { IconButton } from "./IconButton";
 
 /** Desktop and tablet player: a floating island under the content. */
 export function PlayerBar() {
-  const track = usePlayer(selectCurrent);
-  const statusText = useStatusText();
+  // This device's song, or the one playing on the active device.
+  const view = useActiveView();
+  const { track, status, peer } = view;
+  const localStatusText = useStatusText();
+  const statusText = peer ? null : localStatusText;
   const t = useT();
-  const status = usePlayer((s) => s.status);
   const panelOpen = useUi((s) => s.panelOpen || s.drawerOpen);
   const panelTab = useUi((s) => s.panelTab);
   const togglePanel = useUi((s) => s.togglePanel);
@@ -38,12 +42,13 @@ export function PlayerBar() {
                 <p className={cn("truncate text-[13px]", status === "error" ? "text-danger" : "text-fg-2")}>
                   {statusText ?? track.artist}
                 </p>
+                {peer && <ActiveDeviceLine peer={peer} playing={status === "playing"} className="text-[12px]" />}
               </div>
               <FavoriteButton track={track} size="sm" />
               <DownloadButton track={track} size="sm" className="-ml-2 max-lg:hidden" />
             </>
           ) : (
-            <p className="truncate pl-1 text-sm text-fg-3">{t.player.nothingPlaying}</p>
+            <p className="truncate pl-1 text-sm text-fg-3">{peer ? t.remote.nothingOn(peer.name) : t.player.nothingPlaying}</p>
           )}
         </div>
 
@@ -54,6 +59,7 @@ export function PlayerBar() {
 
         <div className="flex items-center justify-end gap-1">
           <SpeedChip />
+          <DevicesButton />
           <ModeSwitch className="max-2xl:hidden" />
           <IconButton
             label={t.player.queue}

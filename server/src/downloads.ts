@@ -61,6 +61,8 @@ export interface DownloadsSnapshot {
   jobs: { track: Track; status: Job["status"]; received: number; total: number; error?: string }[];
   bytes: number;
   offline: { favorites: boolean; playlists: string[] };
+  /** Queued songs wait for this (the phone on mobile data, with downloading on it turned off). */
+  waitingFor?: "wifi";
 }
 
 /** Two at a time: quick enough for a playlist, gentle on YouTube and on a slow connection. */
@@ -74,6 +76,18 @@ const MAX_ACTIVE = 2;
 export const retryPolicy = { waits: [15_000, 60_000, 180_000], failsBeforePause: 3, pauseMs: 90_000 };
 /** The clock, replaceable by tests. */
 export const clock = { now: () => Date.now() };
+
+/**
+ * What new downloads wait for, if anything: the phone says "wifi" while it's on mobile data and downloading on it is
+ * turned off. Downloads already going finish; the others start once it says null again (setDownloadGate's caller
+ * calls downloadGateChanged when the connection changes).
+ */
+let gate: () => "wifi" | null = () => null;
+export function setDownloadGate(fn: () => "wifi" | null) {
+  gate = fn;
+  pump();
+}
+export const downloadGateChanged = () => pump();
 const MAX_PER_REQUEST = 500;
 
 let backend: DownloadsBackend | null = null;
@@ -188,6 +202,7 @@ function present(list: DownloadEntry[], lang: Lang, lib: Library): DownloadsSnap
       error: j.error === undefined ? undefined : tr(lang, j.error),
     })),
     bytes: list.reduce((sum, e) => sum + e.size, 0),
+    ...(jobs.size && gate() ? { waitingFor: gate()! } : {}),
   };
 }
 
@@ -342,6 +357,7 @@ function pump() {
   const b = backend;
   if (!b) return;
   clearTimeout(wake);
+  if (gate()) return;
   const now = clock.now();
   // When to look again for songs that are waiting (paused queue, or a song waiting before its next try).
   let next = Infinity;

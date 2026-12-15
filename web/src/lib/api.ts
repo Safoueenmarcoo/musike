@@ -98,8 +98,8 @@ export const api: MusikeApi = {
 
   connectWait: (since) => request<ConnectSnapshot>(`/api/connect?since=${since}`),
   connectState: (state) => request<void>("/api/connect/state", { method: "POST", json: { state } }).then(() => {}),
-  connectCommand: (to, action, position) =>
-    request<{ answered: boolean }>("/api/connect/command", { method: "POST", json: { to, action, position } }).then((r) => r.answered),
+  connectCommand: (to, action, position, songs) =>
+    request<{ answered: boolean }>("/api/connect/command", { method: "POST", json: { to, action, position, songs } }).then((r) => r.answered),
 
   syncStatus: () => request<SyncStatus>("/api/sync"),
   syncConnect: (token: string) => request<SyncStatus>("/api/sync", { method: "POST", json: { token } }),

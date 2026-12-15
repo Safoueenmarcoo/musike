@@ -3,7 +3,9 @@ import { NavLink, useNavigate } from "react-router";
 import { cn } from "../lib/format";
 import { useT } from "../i18n";
 import { NOW_PLAYING_HASH, paths } from "../lib/routes";
-import { selectCurrent, usePlayer, useStatusText } from "../player/player";
+import { usePlayer, useStatusText } from "../player/player";
+import { useActiveView } from "../stores/remote";
+import { ActiveDeviceLine } from "./Devices";
 import { Artwork } from "./Artwork";
 import { PlayPauseIcon } from "./Controls";
 
@@ -54,11 +56,10 @@ export function TabBar() {
 }
 
 export function MiniPlayer() {
-  const track = usePlayer(selectCurrent);
-  const position = usePlayer((s) => s.position);
-  const duration = usePlayer((s) => s.duration);
-  const status = usePlayer((s) => s.status);
-  const statusText = useStatusText();
+  // This phone's song, or the one playing on the active device (its controls then go there).
+  const { track, position, duration, status, peer } = useActiveView();
+  const localStatusText = useStatusText();
+  const statusText = peer ? null : localStatusText;
   const toggle = usePlayer((s) => s.toggle);
   const t = useT();
   const navigate = useNavigate();
@@ -78,9 +79,11 @@ export function MiniPlayer() {
             <Artwork src={track.thumb} trackId={track.id} className="size-11 rounded-[10px]" />
             <span className="min-w-0">
               <span className="block truncate text-sm font-medium">{track.title}</span>
-              <span className={cn("block truncate text-xs", status === "error" ? "text-danger" : "text-fg-2")}>
-                {statusText ?? track.artist}
-              </span>
+              {peer ? (
+                <ActiveDeviceLine peer={peer} playing={status === "playing"} className="text-xs" />
+              ) : (
+                <span className={cn("block truncate text-xs", status === "error" ? "text-danger" : "text-fg-2")}>{statusText ?? track.artist}</span>
+              )}
             </span>
           </button>
           <button

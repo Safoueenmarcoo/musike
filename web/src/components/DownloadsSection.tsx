@@ -5,7 +5,9 @@ import { useT } from "../i18n";
 import { capabilities } from "../lib/api";
 import { formatBytes } from "../lib/format";
 import { paths } from "../lib/routes";
+import { useDownloadPrefs } from "../stores/downloadPrefs";
 import { useDownloads } from "../stores/downloads";
+import { Switch } from "./SoundSection";
 import { useUi } from "../stores/ui";
 
 /** Settings: how much is saved on this device, the way to the list, and a way to free the space. */
@@ -15,6 +17,8 @@ export function DownloadsSection() {
   const removeAll = useDownloads((s) => s.removeAll);
   const setSettingsOpen = useUi((s) => s.setSettingsOpen);
   const [confirming, setConfirming] = useState(false);
+  const mobileData = useDownloadPrefs((s) => s.mobileData);
+  const setMobileData = useDownloadPrefs((s) => s.setMobileData);
   const t = useT();
   if (!capabilities.downloads) return null;
 
@@ -53,6 +57,17 @@ export function DownloadsSection() {
           </p>
         )}
       </div>
+
+      {/* The phone app: mobile data (the computer doesn't know what it's on). */}
+      {capabilities.dataSaver && (
+        <div className="flex items-start justify-between gap-3 rounded-[16px] bg-surface-1 p-4 ring-1 ring-line">
+          <div>
+            <p className="text-sm font-medium">{t.downloads.mobileData}</p>
+            <p className="text-xs text-fg-2">{t.downloads.mobileDataBody}</p>
+          </div>
+          <Switch on={mobileData} label={t.downloads.mobileData} onChange={setMobileData} />
+        </div>
+      )}
     </section>
   );
 }

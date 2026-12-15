@@ -22,11 +22,13 @@ import { cn, formatTime } from "../lib/format";
 import type { Track } from "../lib/types";
 import { usePlayer } from "../player/player";
 import { useLibrary } from "../stores/library";
+import { useActivePeer, useActiveView } from "../stores/remote";
 import { IconButton, PlayDisc } from "./IconButton";
 import { Slider } from "./Slider";
 
 export function PlayPauseIcon({ size = 22 }: { size?: number }) {
-  const status = usePlayer((s) => s.status);
+  // Here, or on the device that's playing.
+  const { status } = useActiveView();
   if (status === "loading") {
     return <span className="block size-[18px] animate-spin rounded-full border-2 border-current border-t-transparent" />;
   }
@@ -48,7 +50,11 @@ export function Transport({ big = false }: { big?: boolean }) {
       cycleRepeat: s.cycleRepeat,
     })),
   );
-  const hasTrack = p.hasQueue;
+  // Another device playing: these controls are its controls. Its shuffle and repeat stay set there.
+  const view = useActiveView();
+  const remote = !!view.peer;
+  const hasTrack = remote ? !!view.track : p.hasQueue;
+  const status = view.status;
   const RepeatGlyph = p.repeat === "one" ? RepeatOnceIcon : RepeatIcon;
   const repeatLabel = { off: t.player.repeatOff, all: t.player.repeatAll, one: t.player.repeatOne }[p.repeat];
   const iconSize = big ? 26 : 19;
@@ -60,7 +66,7 @@ export function Transport({ big = false }: { big?: boolean }) {
         active={p.shuffle}
         size={big ? "lg" : "sm"}
         onClick={p.toggleShuffle}
-        disabled={!hasTrack}
+        disabled={!hasTrack || remote}
       >
         <ShuffleIcon size={big ? 22 : 17} />
         {p.shuffle && <span className="absolute bottom-0.5 size-1 rounded-full bg-accent-text" />}
@@ -69,7 +75,7 @@ export function Transport({ big = false }: { big?: boolean }) {
         <SkipBackIcon size={iconSize} weight="fill" />
       </IconButton>
       <PlayDisc
-        label={p.status === "playing" ? t.common.pause : t.common.play}
+        label={status === "playing" ? t.common.pause : t.common.play}
         px={big ? 72 : 40}
         onClick={p.toggle}
         disabled={!hasTrack}
@@ -84,7 +90,7 @@ export function Transport({ big = false }: { big?: boolean }) {
         active={p.repeat !== "off"}
         size={big ? "lg" : "sm"}
         onClick={p.cycleRepeat}
-        disabled={!hasTrack}
+        disabled={!hasTrack || remote}
       >
         <RepeatGlyph size={big ? 22 : 17} />
         {p.repeat !== "off" && <span className="absolute bottom-0.5 size-1 rounded-full bg-accent-text" />}
@@ -95,9 +101,12 @@ export function Transport({ big = false }: { big?: boolean }) {
 
 export function Scrubber({ touch = false, className }: { touch?: boolean; className?: string }) {
   const t = useT();
-  const position = usePlayer((s) => s.position);
-  const duration = usePlayer((s) => s.duration);
-  const buffered = usePlayer((s) => s.buffered);
+  // Here, or on the device that's playing (a seek goes there).
+  const view = useActiveView();
+  const position = view.position;
+  const duration = view.duration;
+  const localBuffered = usePlayer((s) => s.buffered);
+  const buffered = view.peer ? 0 : localBuffered;
   const seek = usePlayer((s) => s.seek);
   const [scrub, setScrub] = useState<number | null>(null);
   const shown = scrub ?? position;
@@ -131,6 +140,9 @@ export function Volume({ className }: { className?: string }) {
   const muted = usePlayer((s) => s.muted);
   const setVolume = usePlayer((s) => s.setVolume);
   const toggleMute = usePlayer((s) => s.toggleMute);
+  // This device's volume: hidden while another device plays.
+  const remote = useActivePeer();
+  if (remote) return null;
   const level = muted ? 0 : volume;
   const Glyph = level === 0 ? SpeakerXIcon : level < 0.5 ? SpeakerLowIcon : SpeakerHighIcon;
   return (
@@ -168,8 +180,9 @@ export function ModeSwitch({ className }: { className?: string }) {
   const quality = usePlayer((s) => s.quality);
   const setQuality = usePlayer((s) => s.setQuality);
   const showingVideo = usePlayer((s) => s.mediaKind === "video");
-  // The Android app plays audio only for now.
-  if (!capabilities.video) return null;
+  const remote = useActivePeer();
+  // The Android app plays audio only for now; and another device playing has its own mode.
+  if (!capabilities.video || remote) return null;
 
   const seg = (on: boolean) =>
     cn(
@@ -215,8 +228,9 @@ export function ModeSwitch({ className }: { className?: string }) {
 export function SpeedChip({ className }: { className?: string }) {
   const speed = usePlayback((s) => s.speed);
   const setSpeed = usePlayback((s) => s.setSpeed);
+  const remote = useActivePeer();
   const t = useT();
-  if (speed === 1) return null;
+  if (speed === 1 || remote) return null;
   return (
     <button
       type="button"

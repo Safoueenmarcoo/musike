@@ -6,6 +6,7 @@ import {
   PlayIcon,
   ShuffleIcon,
   TrashIcon,
+  WifiHighIcon,
   XIcon,
 } from "@phosphor-icons/react";
 import { useMemo, useState } from "react";
@@ -17,6 +18,7 @@ import { Modal } from "../components/Modal";
 import { EmptyState, PageHeader } from "../components/Page";
 import { TrackList } from "../components/TrackList";
 import { useT } from "../i18n";
+import { useDownloadPrefs } from "../stores/downloadPrefs";
 import { cn, formatBytes, shuffled } from "../lib/format";
 import { paths } from "../lib/routes";
 import type { DownloadJob } from "../lib/types";
@@ -81,6 +83,8 @@ export default function Downloads() {
   const items = useDownloads((s) => s.items);
   const jobs = useDownloads((s) => s.jobs);
   const bytes = useDownloads((s) => s.bytes);
+  const waitingFor = useDownloads((s) => s.waitingFor);
+  const setMobileData = useDownloadPrefs((s) => s.setMobileData);
   const ready = useDownloads((s) => s.status === "ready");
   const remove = useDownloads((s) => s.remove);
   const removeAll = useDownloads((s) => s.removeAll);
@@ -120,6 +124,16 @@ export default function Downloads() {
           </div>
         </div>
       </div>
+
+      {waitingFor === "wifi" && (
+        <div role="status" className="mx-4 mb-4 flex flex-wrap items-center gap-3 rounded-[14px] bg-surface-2 px-4 py-3 text-sm ring-1 ring-line md:mx-6">
+          <WifiHighIcon size={18} className="shrink-0 text-fg-2" />
+          <span className="min-w-0 flex-1">{t.downloads.waitingWifi}</span>
+          <button type="button" onClick={() => setMobileData(true)} className="h-9 rounded-full bg-surface-3 px-4 text-[13px] font-medium hover:bg-surface-4">
+            {t.downloads.allowMobileData}
+          </button>
+        </div>
+      )}
 
       <div className="flex items-center gap-2 px-4 pb-4 md:px-6">
         <PlayDisc

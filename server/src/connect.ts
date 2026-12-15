@@ -1,3 +1,4 @@
+import { sanitizeTrack } from "./library.js";
 import type { Track } from "./types.js";
 
 // No Node-only imports here: the Android app runs this same module (the LAN host is in connectLan.ts, Node only).
@@ -15,7 +16,9 @@ import type { Track } from "./types.js";
  */
 
 export type DeviceKind = "desktop" | "android" | "web";
-export type Action = "play" | "pause" | "next" | "previous" | "seek";
+/** "load": play these songs (from a tap on the other device, or playback moved there). "enqueue": add to the queue. */
+export type Action = "play" | "pause" | "next" | "previous" | "seek" | "load" | "enqueue";
+export const ACTIONS: readonly Action[] = ["play", "pause", "next", "previous", "seek", "load", "enqueue"];
 
 export interface PlayState {
   track: Track;
@@ -23,6 +26,18 @@ export interface PlayState {
   /** Seconds, when the state was sent. */
   position: number;
   duration: number;
+  /** The next few songs in its queue, so playback can move to another device with them. */
+  next?: Track[];
+}
+
+/** What a "load" or "enqueue" carries. */
+export interface CommandSongs {
+  tracks: Track[];
+  /** "load": start at this one; "enqueue": play them next rather than at the end. */
+  index?: number;
+  /** "load": start playing (false: load paused, at `position`). */
+  play?: boolean;
+  asNext?: boolean;
 }
 
 export interface Peer {
@@ -36,7 +51,7 @@ export interface Peer {
   lastSeen: number;
 }
 
-export interface Command {
+export interface Command extends Partial<CommandSongs> {
   seq: number;
   from: string;
   action: Action;
@@ -86,7 +101,36 @@ interface Msg {
   state?: PlayState | null;
   action?: Action;
   position?: number;
+  tracks?: Track[];
+  index?: number;
+  play?: boolean;
+  asNext?: boolean;
 }
+
+/**
+ * The relay takes messages of 4 KB at most (sealed: about 3 KB of JSON). Songs going that way are cut to fit,
+ * keeping the first ones; on the same network a whole list goes (up to `max`).
+ */
+export function fitTracks(tracks: Track[], bytes: number, max = 200): Track[] {
+  const out: Track[] = [];
+  let size = 2;
+  for (const t of tracks.slice(0, max)) {
+    size += JSON.stringify(t).length + 1;
+    if (size > bytes && out.length) break;
+    out.push(t);
+  }
+  return out;
+}
+const RELAY_SONG_BYTES = 2000;
+/** A song from another device, checked like any other; dropped if it isn't one. */
+const cleanTrack = (t: unknown): Track[] => {
+  try {
+    return [sanitizeTrack(t)];
+  } catch {
+    return [];
+  }
+};
+const STATE_NEXT_BYTES = 1100;
 
 const LAN_POLL_MS = 1000;
 const LAN_GONE_MS = 15_000;
@@ -268,8 +312,18 @@ async function receive(msg: Msg | null, via: Peer["via"]) {
     await send({ ...base("here"), to: msg.from });
     if (localState) await send({ ...base("state"), to: msg.from, state: currentState() });
   }
-  if (msg.type === "cmd" && msg.action) {
-    commands.push({ seq: seq + 1, from: msg.from, action: msg.action, ...(typeof msg.position === "number" ? { position: msg.position } : {}) });
+  if (msg.type === "cmd" && msg.action && ACTIONS.includes(msg.action)) {
+    const songs = Array.isArray(msg.tracks) ? msg.tracks.slice(0, 500).flatMap(cleanTrack) : undefined;
+    commands.push({
+      seq: seq + 1,
+      from: msg.from,
+      action: msg.action,
+      ...(typeof msg.position === "number" ? { position: msg.position } : {}),
+      ...(songs?.length ? { tracks: songs } : {}),
+      ...(typeof msg.index === "number" ? { index: msg.index } : {}),
+      ...(typeof msg.play === "boolean" ? { play: msg.play } : {}),
+      ...(typeof msg.asNext === "boolean" ? { asNext: msg.asNext } : {}),
+    });
     if (commands.length > 50) commands.shift();
   }
   changed();
@@ -504,17 +558,26 @@ export function stopConnect(sayBye = true) {
 
 /** This device's playback, as the app reports it (on changes only). Null: nothing loaded. */
 export async function setLocalState(state: PlayState | null) {
+  if (state?.next) state = { ...state, next: fitTracks(state.next, STATE_NEXT_BYTES, 5) };
   localState = state;
   localAt = Date.now();
   if (opts) await send({ ...base("state"), state });
 }
 
-/** Asks another device to play, pause, skip or seek. Resolves false when it isn't answering. */
-export async function sendCommand(to: string, action: Action, position?: number): Promise<boolean> {
+/** Asks another device to play, pause, skip, seek, or play or queue songs. Resolves false when it isn't answering. */
+export async function sendCommand(to: string, action: Action, position?: number, songs?: CommandSongs): Promise<boolean> {
   const peer = peers.get(to);
   if (!opts || !peer) return false;
   const sentAt = Date.now();
-  await send({ ...base("cmd"), to, action, ...(position !== undefined ? { position } : {}) });
+  let extra = {};
+  if (songs?.tracks.length) {
+    // From the song to start at; cut to what the relay takes unless the device is on the same network.
+    const from = action === "load" ? Math.max(0, Math.min(songs.index ?? 0, songs.tracks.length - 1)) : 0;
+    const list = songs.tracks.slice(from);
+    const tracks = peer.via === "lan" ? fitTracks(list, Infinity, 200) : fitTracks(list, RELAY_SONG_BYTES);
+    extra = { tracks, index: 0, ...(songs.play !== undefined ? { play: songs.play } : {}), ...(songs.asNext !== undefined ? { asNext: songs.asNext } : {}) };
+  }
+  await send({ ...base("cmd"), to, action, ...(position !== undefined ? { position } : {}), ...extra });
   // Its new state (or anything from it) is the answer.
   for (let waited = 0; waited < ANSWER_MS; waited += 250) {
     await sleep(250);
