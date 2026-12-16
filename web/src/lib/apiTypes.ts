@@ -110,8 +110,11 @@ export interface Prepared {
  * Media Session can't reach them: the Android app. Absent elsewhere.
  */
 export interface SystemMedia {
-  setTrack(track: { title: string; artist: string; album: string; artwork: string }): void;
+  /** `device`: the line saying another device plays it ("Playing on PC"); none for this device's own player. */
+  setTrack(track: { title: string; artist: string; album: string; artwork: string; device?: string }): void;
   setState(state: { playing: boolean; position: number; duration: number }): void;
+  /** Takes the notification away (nothing plays here or elsewhere any more). */
+  clear?(): void;
   onAction(handler: (action: "play" | "pause" | "next" | "previous" | "seek", position?: number) => void): void;
 }
 

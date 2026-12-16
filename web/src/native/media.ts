@@ -15,14 +15,16 @@ interface PlaybackPlugin {
     playing?: boolean;
     position?: number;
     duration?: number;
+    device?: string;
   }): Promise<void>;
+  clear(): Promise<void>;
   addListener(event: "action", fn: (e: { action: string; position?: number }) => void): Promise<PluginListenerHandle>;
 }
 
 const noop = async () => {};
 const Playback = registerPlugin<PlaybackPlugin>("MusikePlayback", {
   // In a desktop browser (development), there is nothing to drive.
-  web: () => ({ update: noop, addListener: async () => ({ remove: noop }) }),
+  web: () => ({ update: noop, clear: noop, addListener: async () => ({ remove: noop }) }),
 });
 
 /**
@@ -54,7 +56,11 @@ const androidMedia: SystemMedia = {
   setTrack(track) {
     last = { playing: last.playing, position: 0, at: Date.now() };
     // A downloaded song's cover is a file on the phone: the notification reads it from its path, with no internet.
-    void Playback.update({ ...track, artwork: filePathOf(track.artwork) ?? track.artwork, position: 0 });
+    void Playback.update({ ...track, device: track.device ?? "", artwork: filePathOf(track.artwork) ?? track.artwork, position: 0 });
+  },
+  clear() {
+    last = { playing: false, position: 0, at: 0 };
+    void Playback.clear().catch(() => {});
   },
   setState({ playing, position, duration }) {
     if (!worthSending(playing, position)) return;

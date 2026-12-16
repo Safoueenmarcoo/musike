@@ -50,6 +50,8 @@ public class PlaybackService extends Service {
         String artist = "";
         String album = "";
         String artwork = "";
+        /** "Playing on PC" while another device plays and this phone only shows and controls it; else empty. */
+        String device = "";
         boolean playing;
         long positionMs;
         /** When positionMs was measured (elapsedRealtime), so the system can keep the clock moving on its own. */
@@ -217,10 +219,14 @@ public class PlaybackService extends Service {
         session.setMetadata(metadata());
         session.setPlaybackState(playbackState());
         Notification notification = buildNotification();
+        boolean elsewhere = !state.device.isEmpty();
         if (state.playing) {
-            // Renewed by every progress report from the app; lapses if the app stops reporting.
-            wakeLock.acquire(30 * 60 * 1000L);
-            setNoisyReceiver(true);
+            // Renewed by every progress report from the app; lapses if the app stops reporting. Not needed while
+            // another device plays: the controls wake the phone when pressed.
+            if (elsewhere) releaseWakeLock();
+            else wakeLock.acquire(30 * 60 * 1000L);
+            // Unplugging this phone's headphones has nothing to do with music playing on another device.
+            setNoisyReceiver(!elsewhere);
             goForeground(notification);
         } else {
             releaseWakeLock();
@@ -290,6 +296,7 @@ public class PlaybackService extends Service {
             .setDeleteIntent(command("dismiss"))
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setShowWhen(false)
+            .setSubText(state.device.isEmpty() ? null : state.device)
             .setOngoing(state.playing)
             .setColor(0xFFC3EC52)
             .addAction(action(R.drawable.ic_media_previous, R.string.playback_previous, "previous"))

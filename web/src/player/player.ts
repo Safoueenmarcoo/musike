@@ -667,6 +667,8 @@ export interface PlaybackRouter {
   seek(seconds: number): boolean;
   playList(tracks: Track[], start: number): boolean;
   enqueue(track: Track, asNext: boolean): boolean;
+  /** Play (true) or pause (false), said outright: the lock screen's buttons know which one they mean. */
+  setPlaying(on: boolean): boolean;
 }
 let router: PlaybackRouter | null = null;
 let localDepth = 0;
@@ -716,10 +718,26 @@ document.addEventListener("visibilitychange", () => document.visibilityState ===
 
 // Media Session: lock-screen, headset and notification controls.
 
+/**
+ * While another device plays (stores/remote.ts), the phone's notification and lock screen show that device's song
+ * and this player stays out of them. Handing them back shows this player again, or nothing when it has no song.
+ */
+let systemMediaElsewhere = false;
+export function showSystemMediaElsewhere(on: boolean) {
+  if (on === systemMediaElsewhere) return;
+  systemMediaElsewhere = on;
+  if (on || !systemMedia) return;
+  const track = selectCurrent(usePlayer.getState());
+  if (track) {
+    setMetadata(track);
+    syncSystemMedia();
+  } else systemMedia.clear?.();
+}
+
 function setMetadata(track: Track) {
   // A downloaded song's saved cover stands in for the remote one when there is no internet to fetch it with.
   const cover = isOnline() ? undefined : useDownloads.getState().covers[track.id];
-  systemMedia?.setTrack({ title: track.title, artist: track.artist, album: track.album ?? "", artwork: cover ?? (track.art || track.thumb) });
+  if (!systemMediaElsewhere) systemMedia?.setTrack({ title: track.title, artist: track.artist, album: track.album ?? "", artwork: cover ?? (track.art || track.thumb) });
   if (!("mediaSession" in navigator)) return;
   navigator.mediaSession.metadata = new MediaMetadata({
     title: track.title,
@@ -739,7 +757,7 @@ function setMetadata(track: Track) {
 /** The phone's notification and lock screen. A track that is loading is about to play, so it counts as playing:
  *  reporting a pause between tracks would let Android stop the app in the background. */
 function syncSystemMedia() {
-  if (!systemMedia) return;
+  if (!systemMedia || systemMediaElsewhere) return;
   const { status, position, duration } = usePlayer.getState();
   systemMedia.setState({ playing: status === "playing" || status === "loading", position, duration });
 }
@@ -766,7 +784,19 @@ function syncPositionState() {
 if (systemMedia) {
   const p = () => usePlayer.getState();
   systemMedia.onAction((action, position) => {
-    // The lock screen and notification control what plays on this phone.
+    // The lock screen and notification control the device they show: another one while it plays, else this phone.
+    const r = systemMediaElsewhere ? routed() : null;
+    if (r) {
+      const done =
+        action === "play" || action === "pause"
+          ? r.setPlaying(action === "play")
+          : action === "next"
+            ? r.next()
+            : action === "previous"
+              ? r.prev()
+              : action === "seek" && position != null && r.seek(position);
+      if (done) return;
+    }
     locally(() => {
       if (action === "play" && p().status !== "playing") p().toggle();
       else if (action === "pause" && p().status === "playing") p().toggle();

@@ -37,6 +37,7 @@ public class MusikePlaybackPlugin extends Plugin {
         Boolean playing = call.getBoolean("playing");
         Double position = call.getDouble("position");
         Double duration = call.getDouble("duration");
+        String device = call.getString("device");
         main.post(() -> {
             PlaybackService.NowPlaying state = PlaybackService.state;
             long now = SystemClock.elapsedRealtime();
@@ -50,10 +51,29 @@ public class MusikePlaybackPlugin extends Plugin {
             if (artist != null) state.artist = artist;
             if (album != null) state.album = album;
             if (artwork != null) state.artwork = artwork;
+            if (device != null) state.device = device;
             if (playing != null) state.playing = playing;
             if (duration != null) state.durationMs = Math.max(0, Math.round(duration * 1000));
             else if (title != null) state.durationMs = 0; // a new track, not loaded yet
             PlaybackService.refresh(getContext());
+        });
+        call.resolve();
+    }
+
+    /** Nothing plays here or on another device any more: the notification goes. */
+    @PluginMethod
+    public void clear(PluginCall call) {
+        main.post(() -> {
+            PlaybackService.NowPlaying state = PlaybackService.state;
+            state.playing = false;
+            state.title = "";
+            state.artist = "";
+            state.album = "";
+            state.artwork = "";
+            state.device = "";
+            state.positionMs = 0;
+            state.durationMs = 0;
+            PlaybackService.shutdown(getContext());
         });
         call.resolve();
     }

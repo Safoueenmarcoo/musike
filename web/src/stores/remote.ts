@@ -4,7 +4,8 @@ import { getT } from "../i18n";
 import { api } from "../lib/api";
 import type { ConnectSnapshot, RemoteAction, RemotePeer, RemoteSongs, RemoteState } from "../lib/apiTypes";
 import type { Track } from "../lib/types";
-import { locally, selectCurrent, setPlaybackRouter, usePlayer } from "../player/player";
+import { systemMedia } from "../lib/api";
+import { locally, selectCurrent, setPlaybackRouter, showSystemMediaElsewhere, usePlayer } from "../player/player";
 import { toast } from "./ui";
 
 /**
@@ -155,6 +156,11 @@ setPlaybackRouter({
       void useRemote.getState().command(peer, playing ? "pause" : "play");
     }
     return true;
+  },
+  setPlaying(on) {
+    const peer = peerById(useRemote.getState().target);
+    if (peer?.state) void useRemote.getState().command(peer, on ? "play" : "pause");
+    return !!peer;
   },
   next() {
     const peer = peerById(useRemote.getState().target);
@@ -314,5 +320,49 @@ usePlayer.subscribe((now, before) => {
 useRemote.subscribe((now, before) => {
   if (now.snap?.enabled && !before.snap?.enabled) report(true);
 });
+
+// ---- The phone's notification and lock screen ----
+
+/** What the system's media controls should show for the active device, or null when this device's own player. */
+export function remoteMediaView(peer: RemotePeer | null, pending: "playing" | "paused" | undefined, now = Date.now()) {
+  if (!peer?.state) return null;
+  const s = peer.state;
+  const status = pending ?? s.status;
+  const t = getT();
+  return {
+    key: `${peer.id}:${s.track.id}`,
+    track: {
+      title: s.track.title,
+      artist: s.track.artist,
+      album: s.track.album ?? "",
+      artwork: s.track.art || s.track.thumb,
+      device: status === "playing" ? t.remote.playingOn(peer.name) : t.remote.pausedOn(peer.name),
+    },
+    state: { playing: status === "playing", position: positionOf(s, now), duration: s.duration || s.track.duration },
+  };
+}
+
+let mediaShown = "";
+function syncSystemMedia() {
+  if (!systemMedia) return;
+  const { target, pending } = useRemote.getState();
+  const view = remoteMediaView(peerById(target), target ? pending[target] : undefined);
+  if (!view) {
+    if (mediaShown) {
+      mediaShown = "";
+      showSystemMediaElsewhere(false);
+    }
+    return;
+  }
+  showSystemMediaElsewhere(true);
+  // A new song, or the line under it changing (playing / paused): the whole entry again.
+  const key = `${view.key}:${view.track.device}`;
+  if (key !== mediaShown) {
+    mediaShown = key;
+    systemMedia.setTrack(view.track);
+  }
+  systemMedia.setState(view.state);
+}
+if (systemMedia) useRemote.subscribe(syncSystemMedia);
 
 void listen();
