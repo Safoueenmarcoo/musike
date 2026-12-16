@@ -122,6 +122,13 @@ export function fitTracks(tracks: Track[], bytes: number, max = 200): Track[] {
   return out;
 }
 const RELAY_SONG_BYTES = 2000;
+/** On the same network a list goes whole, within reason: 100 KB of songs (a few hundred), about 135 KB sealed. */
+const LAN_SONG_BYTES = 100_000;
+/** The longest sealed message taken: the relay's are 4 KB, the LAN's can hold a long list. */
+const RELAY_MSG_CHARS = 16_000;
+const LAN_MSG_CHARS = 200_000;
+/** What one LAN poll carries, under the host's 512 KB limit on a request. */
+const LAN_POST_CHARS = 400_000;
 /** A song from another device, checked like any other; dropped if it isn't one. */
 const cleanTrack = (t: unknown): Track[] => {
   try {
@@ -173,8 +180,8 @@ export async function seal(key: CryptoKey, msg: Msg): Promise<string> {
   return toBase64(out);
 }
 
-export async function unseal(key: CryptoKey, text: unknown): Promise<Msg | null> {
-  if (typeof text !== "string" || text.length > 16_000) return null;
+export async function unseal(key: CryptoKey, text: unknown, maxChars = RELAY_MSG_CHARS): Promise<Msg | null> {
+  if (typeof text !== "string" || text.length > maxChars) return null;
   try {
     const bytes = fromBase64(text.trim());
     const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.subarray(0, 12) }, key, bytes.subarray(12));
@@ -403,8 +410,12 @@ async function lanLoop(gen: number) {
     let ok = false;
     for (const url of candidates) {
       if (gen !== generation || !key) return;
-      const msgs = outbox;
-      outbox = [];
+      // As many as fit in one request; the rest go with the next poll.
+      let size = 0;
+      let take = 0;
+      while (take < outbox.length && take < 50 && (take === 0 || size + outbox[take]!.length < LAN_POST_CHARS)) size += outbox[take++]!.length;
+      const msgs = outbox.slice(0, take);
+      outbox = outbox.slice(take);
       try {
         const res = await o.lanFetch(`${url}/musike-connect`, {
           method: "POST",
@@ -418,7 +429,7 @@ async function lanLoop(gen: number) {
         lanUp = url;
         ok = true;
         if (lanHostId && peers.get(lanHostId)) peers.get(lanHostId)!.lastSeen = Date.now();
-        for (const m of reply.msgs ?? []) await receive(await unseal(key, m), "lan");
+        for (const m of reply.msgs ?? []) await receive(await unseal(key, m, LAN_MSG_CHARS), "lan");
         if (first || !saidHello) {
           saidHello = true;
           void send(base("hello"));
@@ -433,7 +444,7 @@ async function lanLoop(gen: number) {
       if (lanHostId) peers.get(lanHostId) && (peers.get(lanHostId)!.via = "relay");
       changed();
     }
-    await sleep(ok ? LAN_POLL_MS : 5000);
+    await sleep(ok ? (outbox.length ? 0 : LAN_POLL_MS) : 5000);
   }
 }
 
@@ -453,7 +464,7 @@ export async function handleLanPoll(body: unknown): Promise<{ msgs: string[] } |
     peer.via = "lan";
   }
   for (const raw of Array.isArray(b.msgs) ? b.msgs.slice(0, 50) : []) {
-    const msg = await unseal(key, raw);
+    const msg = await unseal(key, raw, LAN_MSG_CHARS);
     if (!msg || msg.from !== client) continue;
     // Passed on to the other devices polling here, so two phones on the Wi-Fi see each other too.
     if (!msg.to || msg.to !== selfId) {
@@ -574,7 +585,7 @@ export async function sendCommand(to: string, action: Action, position?: number,
     // From the song to start at; cut to what the relay takes unless the device is on the same network.
     const from = action === "load" ? Math.max(0, Math.min(songs.index ?? 0, songs.tracks.length - 1)) : 0;
     const list = songs.tracks.slice(from);
-    const tracks = peer.via === "lan" ? fitTracks(list, Infinity, 200) : fitTracks(list, RELAY_SONG_BYTES);
+    const tracks = peer.via === "lan" ? fitTracks(list, LAN_SONG_BYTES, 200) : fitTracks(list, RELAY_SONG_BYTES);
     extra = { tracks, index: 0, ...(songs.play !== undefined ? { play: songs.play } : {}), ...(songs.asNext !== undefined ? { asNext: songs.asNext } : {}) };
   }
   await send({ ...base("cmd"), to, action, ...(position !== undefined ? { position } : {}), ...extra });
